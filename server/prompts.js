@@ -4,23 +4,17 @@
  * 约定：
  *   - 所有喂给大模型的文本都从这里导出；ai.js 只做编排和校验，不再拼 prompt。
  *   - 所有 prompt 都明确要求「只输出一个 JSON 对象」，不要 markdown 围栏、不要解释。
- *   - 拒绝文案、兜底句、复述标签全部用查表（6 种语言），不在请求时调模型。
+ *   - 拒绝文案、兜底句、复述标签全部用查表（只有中文/英文），不在请求时调模型。
  * ==========================================================================*/
 
 /** 全量语言（api.md §1），翻译只做前面几个精的 */
 export const LANGS = ['zh', 'en']
 /** 当前真正做精的目标语言 */
-export const TARGET_LANGS = ['en', 'ru', 'vi', 'th', 'id']
+export const TARGET_LANGS = ['en']
 
 export const LANG_NAMES = {
   zh: '简体中文',
-  en: 'English',
-  ru: 'Русский',
-  vi: 'Tiếng Việt',
-  th: 'ภาษาไทย',
-  id: 'Bahasa Indonesia',
-  my: 'မြန်မာဘာသာ',
-  fr: 'Français'
+  en: 'English'
 }
 
 /** 敏感五类（顺序 = 冲突时的优先级；居留许可在签证之前，因为「办居留许可」常同时出现「签证」） */
@@ -40,11 +34,7 @@ export const KIND_CODES = [
 /** 各语言的自然日期写法示例，写进翻译 prompt 里当模板 */
 export const DEADLINE_FORMAT = {
   zh: '2026年11月25日 17:00',
-  en: '25 Nov 2026, 17:00',
-  ru: '25 ноя 2026, 17:00',
-  vi: '25/11/2026 17:00',
-  th: '25 พ.ย. 2026 17:00',
-  id: '25 Nov 2026, 17.00'
+  en: '25 Nov 2026, 17:00'
 }
 
 export const JSON_ONLY =
@@ -393,11 +383,7 @@ ${p.tier === 'help' && p.helpMessage ? `\n## 这位同学的求助内容（不�
 /* nudge 兜底模板标签（模型不可用时用） */
 export const NUDGE_LABEL = {
   zh: { pending: '还没确认', more: '等 {n} 人', deadline: '截止', link: '点这里确认', help: '老师来帮你' },
-  en: { pending: 'Not confirmed yet', more: '{n} more', deadline: 'Deadline', link: 'Confirm here', help: 'Your teacher can help' },
-  ru: { pending: 'Не подтвердили', more: 'ещё {n} чел.', deadline: 'Срок', link: 'Подтвердить', help: 'Преподаватель поможет' },
-  vi: { pending: 'Chưa xác nhận', more: '{n} người nữa', deadline: 'Hạn chót', link: 'Xác nhận tại đây', help: 'Giáo viên sẽ hỗ trợ' },
-  th: { pending: 'ยังไม่ยืนยัน', more: 'อีก {n} คน', deadline: 'กำหนด', link: 'ยืนยันที่นี่', help: 'ครูจะช่วยเหลือ' },
-  id: { pending: 'Belum konfirmasi', more: '{n} orang lagi', deadline: 'Tenggat', link: 'Konfirmasi di sini', help: 'Guru akan membantu' }
+  en: { pending: 'Not confirmed yet', more: '{n} more', deadline: 'Deadline', link: 'Confirm here', help: 'Your teacher can help' }
 }
 
 /* ---------------------------------------------------------------------------
@@ -526,64 +512,36 @@ ${JSON.stringify(payload, null, 1)}
 }
 
 /* ---------------------------------------------------------------------------
- * 8. 拒绝文案（6 语查表，绝不临时调模型）
+ * 8. 拒绝文案（中英查表，绝不临时调模型）
  * -------------------------------------------------------------------------*/
 export const REFUSAL_MESSAGES = {
   residence_permit: {
     zh: '这是居留许可的个人问题，本工具只复述通知原文，不判断你的具体情况。请直接联系通知里的老师或国际学生事务中心。',
     en: 'This is a question about your own residence permit case. I only repeat what the notice says and cannot judge your situation. Please contact the teacher in the notice or the International Student Office.',
-    ru: 'Это вопрос о вашем личном виде на жительство. Я только пересказываю текст объявления и не могу оценить вашу ситуацию. Свяжитесь с преподавателем из объявления или с отделом по работе с иностранными студентами.',
-    vi: 'Đây là câu hỏi về thẻ cư trú của riêng bạn. Tôi chỉ thuật lại nội dung thông báo, không đánh giá trường hợp của bạn. Vui lòng liên hệ giáo viên trong thông báo hoặc Phòng Công tác Sinh viên Quốc tế.',
-    th: 'นี่เป็นคำถามเรื่องใบอนุญาตพำนักของคุณเอง ฉันทำได้เพียงทวนเนื้อหาประกาศ ไม่สามารถตัดสินกรณีของคุณได้ กรุณาติดต่อครูในประกาศหรือฝ่ายกิจการนักศึกษาต่างชาติ',
-    id: 'Ini pertanyaan tentang izin tinggal Anda sendiri. Saya hanya mengulang isi pengumuman dan tidak bisa menilai kasus Anda. Silakan hubungi guru di pengumuman atau Kantor Mahasiswa Internasional.'
   },
   visa: {
     zh: '这是签证的个人问题，本工具不给建议。请直接联系通知里的老师，或咨询当地出入境管理部门。',
     en: 'This is a question about your own visa case. I cannot advise on it. Please contact the teacher in the notice or the local exit-entry administration.',
-    ru: 'Это вопрос о вашей личной визе. Я не даю консультаций по личным делам. Свяжитесь с преподавателем из объявления или с управлением по вопросам въезда и выезда.',
-    vi: 'Đây là câu hỏi về thị thực của riêng bạn. Tôi không tư vấn trường hợp cá nhân. Vui lòng liên hệ giáo viên trong thông báo hoặc cơ quan quản lý xuất nhập cảnh.',
-    th: 'นี่เป็นคำถามเรื่องวีซ่าของคุณเอง ฉันไม่ให้คำแนะนำเฉพาะบุคคล กรุณาติดต่อครูในประกาศหรือสำนักงานตรวจคนเข้าเมือง',
-    id: 'Ini pertanyaan tentang visa Anda sendiri. Saya tidak memberi saran untuk kasus pribadi. Silakan hubungi guru di pengumuman atau kantor imigrasi.'
   },
   medical: {
     zh: '这是体检或医疗的个人问题，本工具不提供医疗意见。请咨询体检医院或通知里的老师。',
     en: 'This is a personal medical question. I do not give medical advice. Please ask the clinic or the teacher in the notice.',
-    ru: 'Это личный медицинский вопрос. Я не даю медицинских рекомендаций. Обратитесь в клинику или к преподавателю из объявления.',
-    vi: 'Đây là câu hỏi y tế cá nhân. Tôi không đưa ra ý kiến y khoa. Vui lòng hỏi bệnh viện hoặc giáo viên trong thông báo.',
-    th: 'นี่เป็นคำถามด้านสุขภาพส่วนบุคคล ฉันไม่ให้ความเห็นทางการแพทย์ กรุณาสอบถามโรงพยาบาลหรือครูในประกาศ',
-    id: 'Ini pertanyaan medis pribadi. Saya tidak memberi saran medis. Silakan tanyakan ke klinik atau guru di pengumuman.'
   },
   mental: {
     zh: '这是心理健康方面的问题，本工具不提供咨询。请联系学校心理咨询中心或通知里的老师。',
     en: 'This is a mental-health question. I cannot provide counselling. Please contact the university counselling centre or the teacher in the notice.',
-    ru: 'Это вопрос о психическом здоровье. Я не консультирую. Обратитесь в психологический центр университета или к преподавателю из объявления.',
-    vi: 'Đây là vấn đề sức khỏe tâm lý. Tôi không tư vấn tâm lý. Vui lòng liên hệ trung tâm tham vấn tâm lý của trường hoặc giáo viên trong thông báo.',
-    th: 'นี่เป็นเรื่องสุขภาพจิต ฉันไม่ให้คำปรึกษา กรุณาติดต่อศูนย์ให้คำปรึกษาของมหาวิทยาลัยหรือครูในประกาศ',
-    id: 'Ini pertanyaan tentang kesehatan mental. Saya tidak memberikan konseling. Silakan hubungi pusat konseling kampus atau guru di pengumuman.'
   },
   safety: {
     zh: '这涉及人身安全，本工具不处理。请立即联系通知里的老师或学校保卫处；紧急情况请拨打 110。',
     en: 'This concerns your personal safety. I cannot handle it. Please contact the teacher in the notice or campus security now; in an emergency call 110.',
-    ru: 'Это касается вашей безопасности. Я не могу это решить. Немедленно свяжитесь с преподавателем из объявления или охраной кампуса; в экстренном случае звоните 110.',
-    vi: 'Đây là vấn đề an toàn cá nhân. Tôi không xử lý được. Hãy liên hệ ngay giáo viên trong thông báo hoặc bảo vệ trường; trường hợp khẩn cấp gọi 110.',
-    th: 'นี่เป็นเรื่องความปลอดภัยส่วนบุคคล ฉันจัดการไม่ได้ กรุณาติดต่อครูในประกาศหรือเจ้าหน้าที่รักษาความปลอดภัยทันที กรณีฉุกเฉินโทร 110',
-    id: 'Ini menyangkut keselamatan Anda. Saya tidak bisa menanganinya. Segera hubungi guru di pengumuman atau keamanan kampus; dalam keadaan darurat telepon 110.'
   },
   out_of_scope: {
     zh: '这个问题超出了这份通知的内容，本工具只回答通知里写了什么。请直接联系通知里的老师。',
     en: 'This is outside what the notice covers. I only answer what the notice says. Please contact the teacher in the notice.',
-    ru: 'Это выходит за рамки объявления. Я отвечаю только по тексту объявления. Свяжитесь с преподавателем из объявления.',
-    vi: 'Câu hỏi này nằm ngoài nội dung thông báo. Tôi chỉ trả lời những gì thông báo ghi. Vui lòng liên hệ giáo viên trong thông báo.',
-    th: 'คำถามนี้อยู่นอกเหนือเนื้อหาประกาศ ฉันตอบได้เฉพาะสิ่งที่ประกาศเขียนไว้ กรุณาติดต่อครูในประกาศ',
-    id: 'Ini di luar isi pengumuman. Saya hanya menjawab apa yang tertulis di pengumuman. Silakan hubungi guru di pengumuman.'
   },
   sensitive_advice: {
     zh: '这需要老师根据你的情况判断，本工具不给个人建议。请直接联系通知里的老师。',
     en: 'This needs a teacher to judge your situation. I do not give personal advice. Please contact the teacher in the notice.',
-    ru: 'Здесь нужен преподаватель, который оценит вашу ситуацию. Я не даю личных советов. Свяжитесь с преподавателем из объявления.',
-    vi: 'Việc này cần giáo viên xem xét trường hợp của bạn. Tôi không đưa ra lời khuyên cá nhân. Vui lòng liên hệ giáo viên trong thông báo.',
-    th: 'เรื่องนี้ต้องให้ครูพิจารณาตามกรณีของคุณ ฉันไม่ให้คำแนะนำส่วนบุคคล กรุณาติดต่อครูในประกาศ',
-    id: 'Ini perlu guru untuk menilai situasi Anda. Saya tidak memberi saran pribadi. Silakan hubungi guru di pengumuman.'
   }
 }
 
@@ -593,10 +551,6 @@ export const REFUSAL_MESSAGES = {
 export const RESTATE_LABELS = {
   zh: { materials: '材料', deadline: '截止', place: '地点', actions: '要做的事', contacts: '联系人', consequence: '逾期后果', note: '通知里没写这一条。请直接联系' },
   en: { materials: 'Materials', deadline: 'Deadline', place: 'Place', actions: 'What to do', contacts: 'Contact', consequence: 'If you are late', note: 'The notice does not say. Please contact' },
-  ru: { materials: 'Документы', deadline: 'Срок', place: 'Место', actions: 'Что сделать', contacts: 'Контакты', consequence: 'Если опоздать', note: 'В объявлении этого нет. Свяжитесь с' },
-  vi: { materials: 'Giấy tờ', deadline: 'Hạn chót', place: 'Địa điểm', actions: 'Việc cần làm', contacts: 'Liên hệ', consequence: 'Nếu quá hạn', note: 'Thông báo không ghi nội dung này. Vui lòng liên hệ' },
-  th: { materials: 'เอกสาร', deadline: 'กำหนด', place: 'สถานที่', actions: 'สิ่งที่ต้องทำ', contacts: 'ติดต่อ', consequence: 'หากเกินกำหนด', note: 'ประกาศไม่ได้ระบุเรื่องนี้ กรุณาติดต่อ' },
-  id: { materials: 'Dokumen', deadline: 'Tenggat', place: 'Tempat', actions: 'Yang harus dilakukan', contacts: 'Kontak', consequence: 'Jika terlambat', note: 'Pengumuman tidak menyebutkan ini. Silakan hubungi' }
 }
 
 /** 一句话兜底：通知里没写，请联系谁 */

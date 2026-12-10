@@ -140,21 +140,13 @@ function fieldOfHeader(cell) {
 /* ---------- 2. 语言归一化 ---------- */
 
 const LANG_ALIAS = {
-  ru: ['ru', 'ru-ru', 'ru-rus', 'rus', 'russian', '俄语', '俄文', 'русский'],
   en: ['en', 'en-us', 'en-gb', 'eng', 'english', '英语', '英文'],
-  vi: ['vi', 'vi-vn', 'vie', 'vietnamese', '越南语', '越南文', 'tiếng việt', 'tieng viet'],
-  th: ['th', 'th-th', 'tha', 'thai', '泰语', '泰文', 'ไทย'],
-  id: ['id', 'id-id', 'ind', 'indonesian', '印尼语', '印尼文', '印度尼西亚语', 'bahasa indonesia', 'bahasa'],
   zh: ['zh', 'zh-cn', 'zh-hans', 'zho', 'chi', 'chinese', '中文', '汉语', '中文简体', '简体中文']
 }
 
 const LANG_TEXT = {
   zh: '中文',
-  en: '英语',
-  ru: '俄语',
-  vi: '越南语',
-  th: '泰语',
-  id: '印尼语'
+  en: '英语'
 }
 
 const LANG_LOOKUP = (() => {
@@ -168,7 +160,9 @@ const LANG_LOOKUP = (() => {
   return map
 })()
 
-/* ru-RU / Русский / 俄语 → ru；认不出来留空，交给后端默认 en */
+/* zh-CN / 中文 / chinese → zh；其余任何非中文写法（含俄语/越南语/泰语/印尼语等）一律归 en。
+   产品只保留中文/英文两种界面语言，所以不认识的语言代码不再保留原样。
+   认不出来（且非空）也归 en：入库的 students.lang 只会是 zh 或 en。 */
 function normLang(value) {
   const raw = String(value === null || value === undefined ? '' : value)
     .trim()
@@ -185,7 +179,7 @@ function normLang(value) {
     const hit = LANG_LOOKUP.get(tries[i])
     if (hit) return hit
   }
-  return ''
+  return 'en'
 }
 
 /* ---------- 3. 文本解码：UTF-8 严格 → GBK 兜底 ---------- */

@@ -5,14 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const VOICE_LANG = {
   zh: 'zh-CN',
-  en: 'en-US',
-  ru: 'ru-RU',
-  vi: 'vi-VN',
-  th: 'th-TH',
-  id: 'id-ID',
-  my: 'my-MM',
-  fr: 'fr-FR'
+  en: 'en-US'
 }
+
+/* 只认 zh / en：未知语言一律按英文发音，绝不返回 undefined。 */
+const voiceLangOf = (lang) => VOICE_LANG[lang] || VOICE_LANG.en
 
 export function speechSupported() {
   try {
@@ -29,7 +26,7 @@ export function speechSupported() {
 /* 从系统语音列表里挑一个最贴合的：先精确匹配区域，再退到同语种。 */
 function pickVoice(voices, lang) {
   const list = Array.isArray(voices) ? voices : []
-  const want = VOICE_LANG[lang] || ''
+  const want = voiceLangOf(lang)
   if (!list.length) return null
   const lower = (v) => String((v && v.lang) || '').toLowerCase()
   if (want) {
@@ -73,7 +70,7 @@ export function useSpeech(lang) {
         const synth = window.speechSynthesis
         synth.cancel()
         const utter = new SpeechSynthesisUtterance(body)
-        const want = VOICE_LANG[lang]
+        const want = voiceLangOf(lang)
         if (want) utter.lang = want
         const voice = pickVoice(synth.getVoices ? synth.getVoices() : [], lang)
         if (voice) utter.voice = voice

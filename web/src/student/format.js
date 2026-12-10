@@ -3,19 +3,14 @@
 
 const LOCALE = {
   zh: 'zh-CN',
-  en: 'en-GB',
-  ru: 'ru-RU',
-  vi: 'vi-VN',
-  th: 'th-TH',
-  id: 'id-ID',
-  my: 'my-MM',
-  fr: 'fr-FR'
+  en: 'en-GB'
 }
 
-export const localeOf = (lang) => LOCALE[lang] || undefined
+/* 只认 zh / en：未知语言（老头链接里的 ru/vi/th…）一律回落英文，绝不返回 undefined。 */
+export const localeOf = (lang) => LOCALE[lang] || LOCALE.en
 
 /* ---------- 入口参数 ----------
-   hash 路由由冻结的 main.jsx 驱动，`#/s/:id?lang=ru&sid=xxx` 会把查询串
+   hash 路由由冻结的 main.jsx 驱动，`#/s/:id?lang=en&sid=xxx` 会把查询串
    整段塞进 id，所以这里自己拆。同时兼容 location.search（`?sid=` 二维码）。 */
 export function readEntry(idRaw) {
   const raw = String(idRaw == null ? '' : idRaw)

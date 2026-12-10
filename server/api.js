@@ -1400,11 +1400,7 @@ export function createApiRouter() {
     if (!raw) return 'en'
     const map = {
       zh: 'zh', cn: 'zh', 中文: 'zh', 汉语: 'zh',
-      en: 'en', eng: 'en', 英语: 'en', english: 'en',
-      ru: 'ru', rus: 'ru', 俄语: 'ru', russian: 'ru',
-      vi: 'vi', vie: 'vi', 越南语: 'vi', vietnamese: 'vi',
-      th: 'th', tha: 'th', 泰语: 'th', thai: 'th',
-      id: 'id', ind: 'id', 印尼语: 'id', indonesian: 'id'
+      en: 'en', eng: 'en', 英语: 'en', english: 'en'
     }
     return map[raw] || (LANGS.includes(raw) ? raw : 'en')
   }
@@ -2720,13 +2716,9 @@ export function createApiRouter() {
    AI 偶尔只写「提醒你带护照」不写截止，这在一份 48h 要被回执的通知上是硬伤，
    所以在返回前无条件校验一次，缺了就补在开头（文案其余部分不动）。 */
 const DEADLINE_LABEL = {
-  zh: '截止：',
-  en: 'Deadline: ',
-  ru: 'Срок: ',
-  vi: 'Hạn chót: ',
-  th: 'กำหนด: ',
-  id: 'Tenggat: '
-}
+    zh: '截止：',
+    en: 'Deadline: '
+  }
 const DEADLINE_RE = /(deadline|due\b|before|by the|截止|срок|дедлайн|hạn|กำหนด|tenggat|期限)/i
 
 function ensureNudgeEssentials(text, notice, lang, link) {
