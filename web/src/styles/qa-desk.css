@@ -1,0 +1,803 @@
+/* 辅导员问答台（#/c/ask）样式 —— 归属 qa-desk。
+   底子（深色背景、顶栏、按钮、输入、卡片、表格）沿用 counselor.css，这里只加新零件。
+   新选择器一律 lm-qa-*；需要盖掉 counselor.css 的地方用双类名（.lm-counselor-x.lm-qa-y）提高优先级，
+   不依赖两个样式表的加载顺序。 */
+
+/* ---------- 1. 顶栏：左返回 / 中标题 / 右账号 ---------- */
+
+.lm-counselor-top-in.lm-qa-top-in {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.lm-qa-back {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+  padding: 6px 10px 6px 0;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.lm-qa-back:hover {
+  color: var(--mint);
+}
+
+.lm-qa-top-title {
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.lm-qa-top-zh {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.lm-qa-top-en {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lm-qa-top-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lm-qa-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 32vw;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lm-qa-user-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 6px rgba(61, 220, 151, 0.65);
+}
+
+/* ---------- 2. 页面骨架 ---------- */
+
+.lm-counselor-wrap.lm-qa-wrap {
+  padding-top: 20px;
+}
+
+.lm-counselor-tabs.lm-qa-tabs {
+  margin-bottom: 16px;
+}
+
+.lm-qa-pane {
+  animation: lm-counselor-rise 0.18s ease-out;
+}
+
+.lm-qa-pane[hidden] {
+  display: none;
+}
+
+/* ---------- 3. 工具行 / 说明文字 ---------- */
+
+.lm-qa-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* 说明在左、按钮在右的行（待解决） */
+.lm-qa-toolbar.is-split {
+  justify-content: space-between;
+}
+
+.lm-qa-toolbar.is-split .lm-qa-hint {
+  flex: 1 1 260px;
+}
+
+.lm-qa-search {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 520px;
+}
+
+.lm-qa-toolbar-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+}
+
+.lm-qa-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.lm-qa-msg {
+  font-size: 12px;
+  color: var(--mint);
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-loaderr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.lm-qa-loaderr .lm-counselor-errdbar {
+  flex: 1 1 260px;
+  margin-bottom: 0;
+}
+
+.lm-qa-skelwrap {
+  padding: 6px 0;
+}
+
+/* ---------- 4. 知识库：列表 + 侧栏 ---------- */
+
+.lm-qa-kb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.lm-qa-kb.is-split {
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.lm-qa-kb-main {
+  min-width: 0;
+}
+
+.lm-qa-kblist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lm-qa-kbrow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  background: var(--navy-700);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  min-width: 0;
+}
+
+.lm-qa-kbrow:hover {
+  border-color: rgba(61, 220, 151, 0.4);
+  background: var(--navy-600);
+}
+
+.lm-qa-kbrow.is-on {
+  border-color: rgba(61, 220, 151, 0.6);
+  background: rgba(61, 220, 151, 0.07);
+}
+
+.lm-qa-kbrow-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lm-qa-kbrow-title {
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lm-qa-kbrow-time {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lm-qa-kbrow-en {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lm-qa-kbrow-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 5. 知识库：详情侧栏 ---------- */
+
+.lm-qa-side {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--navy-700);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.lm-qa-side-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lm-qa-side-x {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 24px;
+  margin: -2px -4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.lm-qa-side-x:hover {
+  color: var(--ink);
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.lm-qa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lm-qa-field + .lm-qa-field {
+  margin-top: 8px;
+}
+
+.lm-qa-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lm-counselor-textarea.lm-qa-ta {
+  min-height: 92px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.lm-qa-formerr {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-side-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.lm-qa-side .lm-qa-danger {
+  margin-left: auto;
+}
+
+/* 红色动作按钮：Btn 的 variant 里没有 danger，用类名补 */
+.lm-qa-danger {
+  color: var(--red);
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+.lm-qa-danger:hover {
+  color: var(--red);
+  border-color: rgba(255, 107, 107, 0.7);
+  background: rgba(255, 107, 107, 0.1);
+}
+
+/* ---------- 6. 入学待办清单 ---------- */
+
+.lm-qa-tasks {
+  margin-top: 26px;
+  padding: 13px 16px 15px;
+  background: var(--navy-700);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.lm-qa-tasks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lm-qa-tasks-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lm-qa-tasks-toggle:hover .lm-counselor-eyebrow {
+  color: var(--mint);
+}
+
+.lm-qa-caret {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mint);
+  line-height: 1;
+}
+
+.lm-qa-tasks-headacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lm-qa-tasks-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(34, 48, 74, 0.8);
+}
+
+.lm-qa-extract {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lm-counselor-input.lm-qa-select {
+  width: auto;
+  flex: 1 1 220px;
+  max-width: 360px;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.lm-qa-select option {
+  background: var(--navy-800);
+  color: var(--ink);
+}
+
+.lm-qa-taskedit {
+  margin-top: 2px;
+}
+
+.lm-qa-tasklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lm-qa-taskrow {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px dashed rgba(34, 48, 74, 0.7);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.lm-qa-taskrow:last-child {
+  border-bottom: 0;
+}
+
+.lm-qa-taskno {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(61, 220, 151, 0.4);
+  background: rgba(61, 220, 151, 0.1);
+  color: var(--mint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 18px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+.lm-qa-taskmain {
+  min-width: 0;
+}
+
+.lm-qa-tasktitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-tasken {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-taskdue {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 编辑态：一行三个输入 + 删除 */
+.lm-qa-taskrow.is-edit {
+  grid-template-columns: 22px minmax(0, 1fr) 26px;
+  align-items: start;
+  gap: 8px;
+}
+
+.lm-qa-taskfields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 186px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lm-qa-taskrow.is-edit .lm-counselor-input {
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+
+.lm-qa-taskadd {
+  margin-top: 10px;
+}
+
+.lm-qa-tasks-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.lm-qa-tasks-footbtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 7. 资料库 ---------- */
+
+.lm-qa-file {
+  display: none;
+}
+
+.lm-qa-upload {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(61, 220, 151, 0.3);
+  background: rgba(61, 220, 151, 0.05);
+  border-radius: 12px;
+  animation: lm-counselor-rise 0.18s ease-out;
+}
+
+.lm-qa-upload-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.lm-qa-upload-name {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lm-qa-upload-pct {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-qa-tablewrap {
+  margin-top: 4px;
+}
+
+.lm-qa-fname {
+  display: inline-block;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.lm-qa-doctag {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.55;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.lm-qa-doctag.is-ok {
+  color: var(--mint);
+  border-color: rgba(61, 220, 151, 0.4);
+  background: rgba(61, 220, 151, 0.09);
+}
+
+.lm-qa-doctag.is-busy {
+  color: var(--amber);
+  border-color: rgba(245, 181, 71, 0.4);
+  background: rgba(245, 181, 71, 0.08);
+}
+
+.lm-qa-doctag.is-bad {
+  color: var(--red);
+  border-color: rgba(255, 107, 107, 0.4);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.lm-qa-td-act {
+  width: 44px;
+  text-align: right;
+  padding-right: 10px;
+}
+
+/* ---------- 8. 待解决 ---------- */
+
+.lm-qa-unlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lm-qa-un {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--navy-700);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.lm-qa-un-main {
+  min-width: 0;
+}
+
+.lm-qa-un-q {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-un-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.lm-qa-un-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-qa-un-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.lm-qa-un-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* ---------- 9. 转知识库弹窗 ---------- */
+
+.lm-qa-modal {
+  max-width: 620px;
+}
+
+.lm-qa-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  background: var(--navy-800);
+  border-left: 3px solid rgba(61, 220, 151, 0.6);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.lm-qa-quote .lm-counselor-lang {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.lm-qa-modal-body {
+  max-height: 52vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+/* ---------- 10. 窄屏 ---------- */
+
+@media (max-width: 1100px) {
+  .lm-qa-kb.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lm-qa-side {
+    position: static;
+  }
+
+  .lm-qa-side .lm-qa-danger {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .lm-qa-top-zh {
+    font-size: 15px;
+  }
+
+  .lm-qa-user {
+    max-width: 26vw;
+  }
+
+  .lm-qa-taskfields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lm-qa-taskrow {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .lm-qa-taskdue {
+    grid-column: 2;
+    margin-top: -2px;
+  }
+
+  .lm-qa-un {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .lm-qa-un-acts {
+    justify-content: flex-start;
+  }
+
+  .lm-qa-fname {
+    max-width: 52vw;
+  }
+}
+
+@media (max-width: 560px) {
+  .lm-qa-top-en {
+    display: none;
+  }
+
+  .lm-qa-back {
+    font-size: 12px;
+  }
+
+  .lm-qa-toolbar .lm-counselor-btn {
+    flex: 1 1 100%;
+  }
+
+  .lm-qa-search {
+    max-width: none;
+  }
+}

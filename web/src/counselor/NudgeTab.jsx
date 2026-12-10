@@ -27,13 +27,10 @@ const TONES = [
   { value: 'final', label: '最后', hint: '第三次，写后果' }
 ]
 
+/* 催办文案的语言：只有 zh / en 两种（契约 §0） */
 const NUDGE_LANGS = [
   { value: 'en', label: 'EN' },
-  { value: 'zh', label: '中文' },
-  { value: 'ru', label: 'RU' },
-  { value: 'vi', label: 'VI' },
-  { value: 'th', label: 'TH' },
-  { value: 'id', label: 'ID' }
+  { value: 'zh', label: '中文' }
 ]
 
 export default function NudgeTab({ id, published, token, seed, onAuthError, onGoConfirm }) {

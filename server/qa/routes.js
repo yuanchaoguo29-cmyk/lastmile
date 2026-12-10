@@ -1,0 +1,429 @@
+/* /api/qa/* —— SWUFE30 问答台的 HTTP 层（契约 §3）
+ *
+ * 鉴权：辅导员接口一律复用 server/api.js 里已有的 requireCounselor
+ * （x-counselor-user + x-counselor-key，走同一套限速与登录态），这个文件不自己判密码。
+ * 学生接口（ask / tasks / tasks/progress）公开，但只吐契约列出的字段：
+ * 知识库正文只在 ask 的 refs 里以片段形式出现，条目 id / tags / 文档 id 都不出这个门。
+ */
+
+import express, { Router } from 'express'
+import { repo } from './repo.js'
+import * as pipeline from './pipeline.js'
+import * as library from './library.js'
+import { seedQa } from './seed.js'
+
+/* 失败统一出口：HTTP 4xx/5xx + {error:{code,message}}（与 server/api.js 同一个形状） */
+function fail(res, status, code, message) {
+  return res.status(status).json({ error: { code, message } })
+}
+
+/** async 路由包装（Express 4 不自动 catch） */
+const wrap = (fn) => (req, res, next) => {
+  try {
+    const out = fn(req, res, next)
+    if (out && typeof out.catch === 'function') out.catch(next)
+  } catch (e) {
+    next(e)
+  }
+}
+
+const str = (v) => (v === null || v === undefined ? '' : String(v))
+const asText = (v) => str(v).trim()
+
+/** multipart 原始体：读多了/读坏了都翻成人话（不让 413 冒英文给前端） */
+const rawUpload = express.raw({ type: 'multipart/form-data', limit: '26mb' })
+function uploadBody(req, res, next) {
+  rawUpload(req, res, (err) => {
+    if (!err) return next()
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return fail(res, 413, 'FILE_TOO_LARGE', '文件最多 25 MB，请拆分或压缩后再传。')
+    }
+    return fail(res, 400, 'INVALID_BODY', '上传内容读不出来，请重新选择文件再传。')
+  })
+}
+
+/** 学生端任务视图：只给契约 §3.2 列出的七个字段（active / created_at 这些内部列不出门） */
+const taskView = (t) => ({
+  id: t.id,
+  title_zh: str(t.title_zh),
+  title_en: str(t.title_en),
+  body_zh: str(t.body_zh),
+  body_en: str(t.body_en),
+  due_at: t.due_at || null,
+  sort: Number(t.sort) || 0
+})
+
+/** 辅导员端条目视图 */
+const entryView = (e) => ({
+  id: e.id,
+  title_zh: str(e.title_zh),
+  title_en: str(e.title_en),
+  body_zh: str(e.body_zh),
+  body_en: str(e.body_en),
+  tags: Array.isArray(e.tags) ? e.tags : [],
+  updated_at: e.updated_at || null
+})
+
+const docView = (d) => ({
+  id: d.id,
+  filename: d.filename,
+  mime: d.mime,
+  bytes: Number(d.bytes) || 0,
+  status: d.status,
+  text_len: Number(d.text_len) || 0,
+  uploaded_at: d.uploaded_at
+})
+
+/**
+ * @param {{requireCounselor: Function}} deps 复用 server/api.js 的鉴权中间件
+ */
+export function createQaRouter({ requireCounselor } = {}) {
+  if (typeof requireCounselor !== 'function') {
+    throw new TypeError('createQaRouter: 需要传入 requireCounselor 中间件')
+  }
+
+  // 空库/老库首次挂载时补种子（幂等；有数据就什么都不做）
+  try {
+    seedQa()
+  } catch (e) {
+    console.error('[qa] 种子写入失败（服务继续）：', e?.message || e)
+  }
+
+  const r = Router()
+
+  /* =======================================================================
+     学生接口（公开）
+     ======================================================================= */
+
+  /** 提问：红线 → 知识库 → 文档 → 未收录 */
+  r.post(
+    '/ask',
+    wrap((req, res) => {
+      const question = asText(req.body?.question)
+      if (!question) return fail(res, 400, 'INVALID_BODY', 'question 不能为空')
+      if (question.length > pipeline.MAX_QUESTION) {
+        return fail(res, 400, 'QUESTION_TOO_LONG', `问题最多 ${pipeline.MAX_QUESTION} 字，请精简一下。`)
+      }
+
+      const out = pipeline.answer(question, req.body?.lang)
+      res.json({
+        ok: true,
+        answer: out.answer,
+        unresolved: Boolean(out.unresolved)
+      })
+    })
+  )
+
+  /** 入学待办清单（active=1，按 sort） */
+  r.get(
+    '/tasks',
+    wrap((req, res) => {
+      const tasks = repo.listTasks({ activeOnly: true }).map(taskView)
+      res.json({ tasks })
+    })
+  )
+
+  /** 某个学生勾了哪些 */
+  r.get(
+    '/tasks/progress',
+    wrap((req, res) => {
+      const studentId = asText(req.query.student_id).slice(0, 64)
+      if (!studentId) return fail(res, 400, 'INVALID_BODY', '缺少 student_id')
+      const rows = repo.listProgress(studentId)
+      res.json({ done: rows.map((x) => x.task_id) })
+    })
+  )
+
+  /** 勾选 / 取消勾选 */
+  r.post(
+    '/tasks/progress',
+    wrap((req, res) => {
+      const studentId = asText(req.body?.student_id).slice(0, 64)
+      const taskId = asText(req.body?.task_id).slice(0, 64)
+      if (!studentId) return fail(res, 400, 'INVALID_BODY', '缺少 student_id')
+      if (!taskId) return fail(res, 400, 'INVALID_BODY', '缺少 task_id')
+      if (!repo.getTask(taskId)) return fail(res, 404, 'NOT_FOUND', '这个待办不在清单里（可能已经被辅导员删掉）')
+
+      repo.setProgress(studentId, taskId, Boolean(req.body?.done))
+      res.json({ ok: true })
+    })
+  )
+
+  /* =======================================================================
+     辅导员接口（复用 requireCounselor）
+     ======================================================================= */
+
+  /** 整份清单替换：id 有就更新、没有就新建；这次没给的旧任务会被删掉 */
+  r.put(
+    '/tasks',
+    requireCounselor,
+    wrap((req, res) => {
+      const list = Array.isArray(req.body?.tasks) ? req.body.tasks : null
+      if (!list) return fail(res, 400, 'INVALID_BODY', 'tasks 必须是数组')
+      if (!list.length) {
+        return fail(res, 400, 'INVALID_BODY', 'tasks 不能为空；要隐藏某一条请给它 active:false')
+      }
+
+      const cleaned = []
+      for (const [i, raw] of list.entries()) {
+        if (!raw || typeof raw !== 'object') {
+          return fail(res, 400, 'INVALID_BODY', `第 ${i + 1} 条不是对象`)
+        }
+        const titleZh = asText(raw.title_zh)
+        const titleEn = asText(raw.title_en)
+        if (!titleZh && !titleEn) {
+          return fail(res, 400, 'INVALID_BODY', `第 ${i + 1} 条既没有 title_zh 也没有 title_en`)
+        }
+        cleaned.push({
+          id: asText(raw.id) || null,
+          title_zh: titleZh,
+          title_en: titleEn,
+          body_zh: asText(raw.body_zh),
+          body_en: asText(raw.body_en),
+          due_at: asText(raw.due_at) || null,
+          sort: Number.isFinite(Number(raw.sort)) ? Number(raw.sort) : i,
+          active: raw.active === undefined ? true : Boolean(raw.active)
+        })
+      }
+
+      const keep = new Set()
+      const saved = []
+      for (const t of cleaned) {
+        const row = repo.upsertTask(t)
+        keep.add(row.id)
+        saved.push(row)
+      }
+      for (const old of repo.listTasks({ activeOnly: false })) {
+        if (!keep.has(old.id)) repo.deleteTask(old.id)
+      }
+
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 更新入学待办清单：${saved.length} 条`)
+      res.json({ ok: true, tasks: repo.listTasks({ activeOnly: true }).map(taskView) })
+    })
+  )
+
+  /** 从入学指引里抽清单草稿（只返回草稿，不落库） */
+  r.post(
+    '/tasks/extract',
+    requireCounselor,
+    wrap((req, res) => {
+      const docId = asText(req.body?.doc_id)
+      if (!docId) return fail(res, 400, 'INVALID_BODY', '缺少 doc_id')
+      const doc = repo.getDoc(docId)
+      if (!doc) return fail(res, 404, 'NOT_FOUND', '没有这份文档')
+
+      const tasks = library.tasksFromDoc(docId)
+      if (!tasks.length) {
+        return res.json({
+          tasks: [],
+          note: '这份文档里没抽到像「待办」的条目，可以手动在清单里加。'
+        })
+      }
+      res.json({ tasks, doc: { id: doc.id, filename: doc.filename } })
+    })
+  )
+
+  /* ---------------- 知识库 ---------------- */
+
+  r.get(
+    '/kb',
+    requireCounselor,
+    wrap((req, res) => {
+      const { entries, total } = repo.listKb({
+        q: asText(req.query.q),
+        limit: Number(req.query.limit) || 200
+      })
+      res.json({ total, entries: entries.map(entryView) })
+    })
+  )
+
+  r.post(
+    '/kb',
+    requireCounselor,
+    wrap((req, res) => {
+      const body = req.body || {}
+      const titleZh = asText(body.title_zh)
+      const titleEn = asText(body.title_en)
+      if (!titleZh && !titleEn) {
+        return fail(res, 400, 'INVALID_BODY', 'title_zh 和 title_en 至少要填一个')
+      }
+      const entry = repo.createKb({
+        title_zh: titleZh,
+        title_en: titleEn,
+        body_zh: asText(body.body_zh),
+        body_en: asText(body.body_en),
+        tags: Array.isArray(body.tags) ? body.tags : []
+      })
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 新增知识库条目 ${entry.id}：${titleZh || titleEn}`)
+      res.json({ entry: entryView(entry) })
+    })
+  )
+
+  r.patch(
+    '/kb/:id',
+    requireCounselor,
+    wrap((req, res) => {
+      const cur = repo.getKb(req.params.id)
+      if (!cur) return fail(res, 404, 'NOT_FOUND', '没有这条知识库条目')
+
+      const body = req.body || {}
+      const patch = {}
+      for (const k of ['title_zh', 'title_en', 'body_zh', 'body_en']) {
+        if (body[k] !== undefined) patch[k] = asText(body[k])
+      }
+      if (body.tags !== undefined) {
+        patch.tags = Array.isArray(body.tags)
+          ? body.tags.map((v) => asText(v)).filter(Boolean)
+          : str(body.tags)
+              .split(',')
+              .map((v) => v.trim())
+              .filter(Boolean)
+      }
+      const next = repo.updateKb(cur.id, patch)
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 修改知识库条目 ${cur.id}`)
+      res.json({ entry: entryView(next) })
+    })
+  )
+
+  r.delete(
+    '/kb/:id',
+    requireCounselor,
+    wrap((req, res) => {
+      const ok = repo.deleteKb(req.params.id)
+      if (!ok) return fail(res, 404, 'NOT_FOUND', '没有这条知识库条目')
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 删除知识库条目 ${req.params.id}`)
+      res.json({ ok: true })
+    })
+  )
+
+  /* ---------------- 文档 ---------------- */
+
+  r.get(
+    '/documents',
+    requireCounselor,
+    wrap((req, res) => {
+      res.json({ documents: repo.listDocs().map(docView) })
+    })
+  )
+
+  /** 上传：multipart 的 file 字段；.txt / .md / .pdf / .docx */
+  r.post(
+    '/documents',
+    requireCounselor,
+    uploadBody,
+    wrap(async (req, res) => {
+      const contentType = req.get('content-type') || ''
+      const boundary = library.boundaryOf(contentType)
+      if (!Buffer.isBuffer(req.body) || !boundary) {
+        return fail(res, 400, 'INVALID_BODY', '请用 multipart/form-data 上传，文件字段名是 file。')
+      }
+
+      const { files } = library.parseMultipart(req.body, boundary)
+      const file = files.find((f) => f.field === 'file') || files[0]
+      if (!file || !file.data?.length) {
+        return fail(res, 400, 'NO_FILE', '没有收到文件；请选择文件后重试（字段名 file）。')
+      }
+
+      try {
+        const { document, chunks } = await library.ingest({
+          filename: file.filename,
+          data: file.data,
+          mime: file.contentType
+        })
+        res.json({ document: { ...docView(document), chunks } })
+      } catch (e) {
+        if (e instanceof library.ParseError || e?.name === 'ParseError') {
+          return fail(res, 400, 'PARSE_FAILED', e.message)
+        }
+        console.error('[qa] 文档入库失败：', e?.stack || e)
+        return fail(res, 400, 'PARSE_FAILED', '文件解析失败，请检查格式后重试。')
+      }
+    })
+  )
+
+  r.delete(
+    '/documents/:id',
+    requireCounselor,
+    wrap((req, res) => {
+      const doc = repo.getDoc(req.params.id)
+      if (!doc) return fail(res, 404, 'NOT_FOUND', '没有这份文档')
+      repo.deleteDoc(doc.id) // 级联删 doc_chunk
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 删除文档 ${doc.filename}（含分块）`)
+      res.json({ ok: true })
+    })
+  )
+
+  /* ---------------- 缺失问题 ---------------- */
+
+  r.get(
+    '/unanswered',
+    requireCounselor,
+    wrap((req, res) => {
+      const status = asText(req.query.status) || 'open'
+      if (!['open', 'resolved', 'ignored', 'all'].includes(status)) {
+        return fail(res, 400, 'INVALID_BODY', 'status 只能是 open / resolved / ignored / all')
+      }
+      const items = repo.listUnresolved(status).map((u) => ({
+        id: u.id,
+        question: u.question,
+        lang: u.lang,
+        count: Number(u.count) || 0,
+        first_at: u.first_at,
+        last_at: u.last_at,
+        status: u.status
+      }))
+      res.json({ items })
+    })
+  )
+
+  r.patch(
+    '/unanswered/:id',
+    requireCounselor,
+    wrap((req, res) => {
+      const status = asText(req.body?.status)
+      if (!['resolved', 'ignored'].includes(status)) {
+        return fail(res, 400, 'INVALID_BODY', 'status 只能是 resolved 或 ignored')
+      }
+      if (!repo.getUnresolved(req.params.id)) return fail(res, 404, 'NOT_FOUND', '没有这条记录')
+      repo.setUnresolvedStatus(req.params.id, status)
+      res.json({ ok: true })
+    })
+  )
+
+  /** 一键转知识库：把问题变成条目草稿，并把这条未收录置 resolved */
+  r.post(
+    '/unanswered/:id/to-kb',
+    requireCounselor,
+    wrap((req, res) => {
+      const row = repo.getUnresolved(req.params.id)
+      if (!row) return fail(res, 404, 'NOT_FOUND', '没有这条记录')
+
+      const body = req.body || {}
+      const question = str(row.question)
+      const isEn = row.lang === 'en'
+      const titleZh = asText(body.title_zh) || (isEn ? '' : question)
+      const titleEn = asText(body.title_en) || (isEn ? question : '')
+      const bodyZh = asText(body.body_zh)
+      const bodyEn = asText(body.body_en)
+      if (!titleZh && !titleEn) {
+        return fail(res, 400, 'INVALID_BODY', 'title_zh 和 title_en 至少要填一个')
+      }
+
+      const entry = repo.createKb({
+        title_zh: titleZh,
+        title_en: titleEn,
+        // 没给正文就先用问题当草稿正文，避免出现「有条目但答不出来」的空壳
+        body_zh: bodyZh || (isEn ? '' : question),
+        body_en: bodyEn || (isEn ? question : ''),
+        tags: Array.isArray(body.tags) ? body.tags : []
+      })
+      repo.setUnresolvedStatus(row.id, 'resolved')
+      console.log(`[qa] ${req.staff?.name || '辅导员'} 把未收录问题转成知识库条目 ${entry.id}`)
+      res.json({ entry: entryView(entry) })
+    })
+  )
+
+  return r
+}
+
+export default createQaRouter

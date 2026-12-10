@@ -1,0 +1,866 @@
+/* 学生问答台（#/ask）—— 公开页面，不需要登录。
+ *
+ * 结构（自上而下）：
+ *   1. 问答台（主角）：标题 → 输入框 + 发送 → 4 个示例 chips → 对话滚动区
+ *   2. 入学待办（次要，可折叠）：3 / 8 进度 + 勾选框（POST /api/qa/tasks/progress）
+ *   3. 底部一行「查看通知」→ #/s/<最近一份通知 id>，拿不到就整行不渲染
+ *
+ * 接口按 docs/merge-contract.md §3 直接 fetch（lib/api.js 冻结，不加 QA 方法）；
+ * 学生身份 = localStorage 里的 lm.student_id（没有就生成 8 位串，不需要登录）。
+ * 类名一律以 .lm-ask 开头，样式在 ../styles/student-ask.css。
+ * 地图入口：本页没有任何地图入口（契约 §6）。
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import '../styles/student-ask.css'
+
+const SID_KEY = 'lm.student_id'
+const NOTICE_KEY = 'lm.lastNotice'
+const LANG_KEY = 'lm.lang'
+const ASK_TIMEOUT_MS = 30000
+const MAX_Q = 300
+const NOTE_MS = 4000
+
+/* 示例问题：点击直接发出去。英文刻意压短，390px 下两枚一行放得下。 */
+const EXAMPLES = [
+  { zh: '居留许可怎么延期？', en: 'Renew residence permit?' },
+  { zh: '体检去哪里？', en: 'Where is the health check?' },
+  { zh: '报到要带哪些材料？', en: 'What to bring?' },
+  { zh: '校园卡丢了怎么办？', en: 'Lost campus card?' }
+]
+
+const SOURCES = {
+  kb: { zh: '知识库', en: 'Knowledge base', cls: 'kb' },
+  doc: { zh: '资料库', en: 'Documents', cls: 'doc' },
+  none: { zh: '未收录', en: 'Not covered', cls: 'none' }
+}
+
+const ERRORS = {
+  net: { zh: '网络断了，问题没发出去', en: 'Network error — question not sent' },
+  timeout: { zh: '等太久了，还没查到答案', en: 'Timed out — no answer yet' },
+  http: { zh: '服务暂时不可用', en: 'Service unavailable' },
+  bad: { zh: '服务返回了看不懂的内容', en: 'Unexpected response' }
+}
+
+/* ---------- 本机身份 / 语言 / 通知 ---------- */
+
+function pickLang() {
+  try {
+    const saved = String(localStorage.getItem(LANG_KEY) || '').toLowerCase()
+    if (saved === 'zh' || saved === 'en') return saved
+  } catch {
+    /* 隐私模式下 localStorage 会抛，忽略 */
+  }
+  const nav = typeof navigator !== 'undefined' ? String(navigator.language || '') : ''
+  if (/^zh/i.test(nav)) return 'zh'
+  return nav ? 'en' : 'zh'
+}
+
+/* 8 位随机串：只是本机的匿名学生令牌，不是学号。
+   故意不生成 8 位纯数字——StudentApp 用 /^\d{8}$/ 判断「这已经是学号了」，
+   纯数字会让它把随机串当成真学号去认领回执。 */
+const ID_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'
+let sidCache = ''
+
+function makeSid() {
+  const bytes = new Uint8Array(8)
+  let ok = false
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes)
+      ok = true
+    }
+  } catch {
+    ok = false
+  }
+  if (!ok) for (let i = 0; i < 8; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+  let out = ''
+  for (let i = 0; i < 8; i += 1) out += ID_ALPHABET[bytes[i] % ID_ALPHABET.length]
+  return out
+}
+
+/* 已有 lm.student_id 就沿用（例如扫码带进来的真学号），没有才生成并落盘。
+   模块级缓存保证隐私模式（写不进去）下本次会话也稳定。 */
+function ensureSid() {
+  if (sidCache) return sidCache
+  let saved = ''
+  try {
+    saved = String(localStorage.getItem(SID_KEY) || '').trim()
+  } catch {
+    saved = ''
+  }
+  if (saved) {
+    sidCache = saved
+    return sidCache
+  }
+  sidCache = makeSid()
+  try {
+    localStorage.setItem(SID_KEY, sidCache)
+  } catch {
+    /* 写不进去就只活这一次 */
+  }
+  return sidCache
+}
+
+/* main.jsx 在学生看过卡片后写 lm.lastNotice；没有就隐藏底部链接 */
+function latestNoticeId() {
+  try {
+    const v = String(localStorage.getItem(NOTICE_KEY) || '').trim()
+    return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : ''
+  } catch {
+    return ''
+  }
+}
+
+/* ---------- 请求 ---------- */
+
+function makeError(kind, detail) {
+  const e = new Error(String(kind || 'http'))
+  e.kind = kind
+  e.detail = detail || ''
+  return e
+}
+
+function kindOf(e) {
+  const k = e && e.kind
+  return k && ERRORS[k] ? k : 'http'
+}
+
+async function requestJSON(path, { method = 'GET', body, timeout = 0 } = {}) {
+  const canAbort = typeof AbortController === 'function'
+  const ctrl = canAbort ? new AbortController() : null
+  const timer = timeout && ctrl ? setTimeout(() => ctrl.abort(), timeout) : null
+  let res
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
+    })
+  } catch (e) {
+    if (timer) clearTimeout(timer)
+    throw makeError(e && e.name === 'AbortError' ? 'timeout' : 'net')
+  }
+  if (timer) clearTimeout(timer)
+
+  let raw = ''
+  try {
+    raw = await res.text()
+  } catch {
+    throw makeError('net')
+  }
+  let data = {}
+  if (raw) {
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      throw makeError('bad')
+    }
+  }
+  if (!res.ok) {
+    const err = makeError('http', data && data.error && data.error.message ? data.error.message : '')
+    err.status = res.status
+    throw err
+  }
+  return data
+}
+
+/* ---------- 数据整形 ---------- */
+
+function normalizeTasks(data) {
+  const list = data && Array.isArray(data.tasks) ? data.tasks : []
+  const out = []
+  for (const t of list) {
+    if (!t || t.id === undefined || t.id === null) continue
+    const id = String(t.id)
+    if (!id) continue
+    out.push({
+      id,
+      title_zh: String(t.title_zh || '').trim(),
+      title_en: String(t.title_en || '').trim(),
+      due_at: String(t.due_at || '').trim()
+    })
+  }
+  return out
+}
+
+/* due_at 可能是 '2026-12-31' 也可能是完整 ISO：日期部分按本地日历取，
+   避免 UTC 零点在东八区以外被算成前一天。 */
+function fmtDue(iso, lang) {
+  const s = String(iso || '').trim()
+  if (!s) return ''
+  let d = null
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
+  if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  else d = new Date(s)
+  if (!d || Number.isNaN(d.getTime())) return ''
+  try {
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', {
+      month: 'short',
+      day: 'numeric'
+    }).format(d)
+  } catch {
+    return s.slice(0, 10)
+  }
+}
+
+/* 未收录时给一句「换个问法」的建议：拿示例问题里下一条，别跟刚才那条重复 */
+function suggestFor(question) {
+  const q = String(question || '')
+  const hit = EXAMPLES.findIndex((ex) => ex.zh === q || ex.en === q)
+  return EXAMPLES[hit >= 0 ? (hit + 1) % EXAMPLES.length : 0]
+}
+
+/* ---------- 小零件 ---------- */
+
+function IconSend({ size = 18 }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 12h15" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  )
+}
+
+function IconCheck({ size = 15 }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 12.5l5 5L20 6.5" />
+    </svg>
+  )
+}
+
+function IconChevron({ size = 18 }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="lm-ask__chev"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  )
+}
+
+/* 空态里的小气泡：只是装饰，语义都在文字上 */
+function IconBubble({ size = 22 }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 11.6c0 4.6-4 8.3-9 8.3a10 10 0 0 1-3.6-.7L3.2 21l1.8-4.5A8 8 0 0 1 3 11.6C3 7 7 3.3 12 3.3s9 3.7 9 8.3z" />
+      <path d="M9.7 9.1a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2 1-1.2 1.9v.3" />
+      <path d="M12 16.7h.01" />
+    </svg>
+  )
+}
+
+/* ---------- 页面 ---------- */
+
+export default function StudentAsk() {
+  const lang = useMemo(() => pickLang(), [])
+  const [sid] = useState(() => ensureSid())
+  const [noticeId] = useState(() => latestNoticeId())
+
+  const [draft, setDraft] = useState('')
+  const [turns, setTurns] = useState([])
+  const [busy, setBusy] = useState(false)
+
+  const [tasks, setTasks] = useState([])
+  const [taskState, setTaskState] = useState('loading') // loading | ready | error
+  const [taskError, setTaskError] = useState('net')
+  const [done, setDone] = useState(() => new Set())
+  const [pending, setPending] = useState(() => new Set())
+  const [progressOk, setProgressOk] = useState(true)
+  const [note, setNote] = useState('') // '' | 'sync' | 'save'
+  const [open, setOpen] = useState(true)
+
+  const inputRef = useRef(null)
+  const threadRef = useRef(null)
+  const atBottomRef = useRef(true)
+  const composingRef = useRef(false)
+  const busyRef = useRef(false)
+  const mountedRef = useRef(true)
+  const seqRef = useRef(0)
+  const noteTimerRef = useRef(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
+    }
+  }, [])
+
+  const flashNote = useCallback((key) => {
+    setNote(key)
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
+    noteTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setNote('')
+    }, NOTE_MS)
+  }, [])
+
+  /* ---------- 对话 ---------- */
+
+  const patchTurn = useCallback((id, patch) => {
+    setTurns((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+  }, [])
+
+  const ask = useCallback(
+    async (raw, turnId) => {
+      const question = String(raw || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, MAX_Q)
+      if (!question || busyRef.current) return
+
+      const seq = (seqRef.current += 1)
+      const id = turnId || 'b' + seq
+      busyRef.current = true
+      setBusy(true)
+      atBottomRef.current = true
+
+      if (turnId) {
+        patchTurn(turnId, {
+          status: 'pending',
+          text: '',
+          source: '',
+          refs: [],
+          unresolved: false,
+          error: '',
+          suggestion: ''
+        })
+      } else {
+        setTurns((prev) =>
+          prev.concat([
+            { id: 'u' + seq, role: 'me', text: question },
+            {
+              id,
+              role: 'bot',
+              question,
+              status: 'pending',
+              text: '',
+              source: '',
+              refs: [],
+              unresolved: false,
+              error: '',
+              suggestion: ''
+            }
+          ])
+        )
+      }
+
+      try {
+        const data = await requestJSON('/api/qa/ask', {
+          method: 'POST',
+          body: { question, lang },
+          timeout: ASK_TIMEOUT_MS
+        })
+        if (!mountedRef.current) return
+
+        const answer = data && data.answer && typeof data.answer === 'object' ? data.answer : {}
+        const text = String(answer.text || '').trim()
+        let source =
+          answer.source === 'kb' || answer.source === 'doc' || answer.source === 'none'
+            ? answer.source
+            : ''
+        if (!source) source = text ? 'kb' : 'none'
+        if (!text && source !== 'none') source = 'none'
+
+        const refs = (Array.isArray(answer.refs) ? answer.refs : [])
+          .filter((r) => r && (r.title || r.excerpt))
+          .slice(0, 3)
+          .map((r) => ({ title: String(r.title || ''), excerpt: String(r.excerpt || '') }))
+
+        const unresolved = Boolean(data && data.unresolved) || source === 'none'
+        patchTurn(id, {
+          status: 'done',
+          text,
+          source,
+          refs,
+          unresolved,
+          error: '',
+          suggestion: unresolved ? suggestFor(question) : ''
+        })
+      } catch (e) {
+        if (!mountedRef.current) return
+        patchTurn(id, { status: 'error', error: kindOf(e), text: '', source: '', refs: [] })
+      } finally {
+        if (mountedRef.current) setBusy(false)
+        busyRef.current = false
+      }
+    },
+    [lang, patchTurn]
+  )
+
+  const onSubmit = useCallback(
+    (e) => {
+      e.preventDefault()
+      if (composingRef.current) return
+      const q = draft
+      if (!q.trim() || busyRef.current) return
+      setDraft('')
+      ask(q)
+      inputRef.current?.focus()
+    },
+    [ask, draft]
+  )
+
+  /* 「换个问法」：只把建议填进输入框，不自动发出去，学生还能改 */
+  const useSuggestion = useCallback((ex) => {
+    const text = lang === 'en' ? ex.en : ex.zh
+    setDraft(text)
+    const el = inputRef.current
+    if (el) {
+      el.focus()
+      try {
+        el.setSelectionRange(text.length, text.length)
+      } catch {
+        /* 个别浏览器 input 类型不支持，忽略 */
+      }
+    }
+  }, [lang])
+
+  /* 新消息来了才贴底；学生往上翻着看时不打断 */
+  useEffect(() => {
+    const el = threadRef.current
+    if (!el) return
+    if (!atBottomRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [turns, busy])
+
+  const onThreadScroll = useCallback(() => {
+    const el = threadRef.current
+    if (!el) return
+    atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+  }, [])
+
+  /* ---------- 入学待办 ---------- */
+
+  const loadTasks = useCallback(async () => {
+    setTaskState('loading')
+    setNote('')
+    const [tRes, pRes] = await Promise.allSettled([
+      requestJSON('/api/qa/tasks'),
+      requestJSON('/api/qa/tasks/progress?student_id=' + encodeURIComponent(sid))
+    ])
+    if (!mountedRef.current) return
+
+    if (tRes.status !== 'fulfilled') {
+      setTaskError(kindOf(tRes.reason))
+      setTaskState('error')
+      return
+    }
+    const list = normalizeTasks(tRes.value)
+    setTasks(list)
+    setTaskState('ready')
+
+    if (pRes.status === 'fulfilled') {
+      const ids = pRes.value && Array.isArray(pRes.value.done) ? pRes.value.done : []
+      setDone(new Set(ids.map(String)))
+      setProgressOk(true)
+    } else if (list.length) {
+      /* 待办拿到了但进度没同步上：照常可勾，只是先按「全未完成」显示，
+         计数改成「— / 8」——别假装学生一条都没做 */
+      setProgressOk(false)
+      flashNote('sync')
+    }
+  }, [sid, flashNote])
+
+  useEffect(() => {
+    loadTasks()
+  }, [loadTasks])
+
+  const toggleTask = useCallback(
+    async (taskId) => {
+      if (!taskId || pending.has(taskId)) return
+      const before = done.has(taskId)
+      const next = new Set(done)
+      if (before) next.delete(taskId)
+      else next.add(taskId)
+      setDone(next)
+      setPending((prev) => {
+        const s = new Set(prev)
+        s.add(taskId)
+        return s
+      })
+      try {
+        await requestJSON('/api/qa/tasks/progress', {
+          method: 'POST',
+          body: { student_id: sid, task_id: taskId, done: !before }
+        })
+      } catch {
+        if (!mountedRef.current) return
+        setDone((prev) => {
+          const s = new Set(prev)
+          if (before) s.add(taskId)
+          else s.delete(taskId)
+          return s
+        })
+        flashNote('save')
+      } finally {
+        if (mountedRef.current) {
+          setPending((prev) => {
+            const s = new Set(prev)
+            s.delete(taskId)
+            return s
+          })
+        }
+      }
+    },
+    [done, pending, sid, flashNote]
+  )
+
+  const total = tasks.length
+  const doneCount = useMemo(
+    () => tasks.reduce((n, t) => n + (done.has(t.id) ? 1 : 0), 0),
+    [tasks, done]
+  )
+  const pct = total ? Math.round((doneCount / total) * 100) : 0
+
+  /* 计数只有「待办和进度都拿到了」才敢报 3 / 8；否则如实说「未知」 */
+  const countKnown = taskState === 'ready' && total > 0 && progressOk
+  const countText =
+    taskState === 'loading'
+      ? '…'
+      : countKnown
+        ? doneCount + ' / ' + total
+        : total
+          ? '— / ' + total
+          : '—'
+
+  /* ---------- 渲染 ---------- */
+
+  return (
+    <div className="lm-root lm-ask">
+      <main className="lm-ask__page">
+        <header className="lm-ask__hero">
+          <p className="lm-ask__eyebrow">LastMile × Swufe30</p>
+          <h1 className="lm-ask__title">有问必答</h1>
+          <p className="lm-ask__subtitle">Ask anything about campus life</p>
+        </header>
+
+        {/* ---------- 1. 问答台 ---------- */}
+        <section className="lm-ask__desk" aria-label="问答台 / Ask desk">
+          <form className="lm-ask__composer" onSubmit={onSubmit} aria-busy={busy ? 'true' : undefined}>
+            <label className="lm-ask__sr" htmlFor="lm-ask-q">
+              输入你的问题 / Type your question
+            </label>
+            <input
+              id="lm-ask-q"
+              ref={inputRef}
+              className="lm-ask__input"
+              type="text"
+              value={draft}
+              maxLength={MAX_Q}
+              autoComplete="off"
+              enterKeyHint="send"
+              placeholder="问点什么都行 / Ask me"
+              onChange={(e) => setDraft(e.target.value)}
+              onCompositionStart={() => {
+                composingRef.current = true
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false
+              }}
+            />
+            <button className="lm-ask__send" type="submit" disabled={!draft.trim() || busy}>
+              <IconSend />
+              <span className="lm-ask__send-zh">发送</span>
+              <span className="lm-ask__send-en">Send</span>
+            </button>
+          </form>
+
+          <div className="lm-ask__chips" role="group" aria-label="示例问题 / Example questions">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.zh}
+                type="button"
+                className="lm-ask__chip"
+                disabled={busy}
+                onClick={() => ask(lang === 'en' ? ex.en : ex.zh)}
+                aria-label={ex.zh + ' / ' + ex.en}
+              >
+                <span className="lm-ask__chip-zh">{ex.zh}</span>
+                <span className="lm-ask__chip-en">{ex.en}</span>
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="lm-ask__thread"
+            ref={threadRef}
+            onScroll={onThreadScroll}
+            role="log"
+            aria-live="polite"
+            aria-label="对话 / Conversation"
+          >
+            {turns.length === 0 ? (
+              <div className="lm-ask__empty">
+                <span className="lm-ask__empty-mark" aria-hidden="true">
+                  <IconBubble />
+                </span>
+                <p className="lm-ask__empty-title">问点什么吧</p>
+                <p className="lm-ask__empty-en">Ask away — or tap an example above.</p>
+                <p className="lm-ask__empty-hint">答案会标出来源；没收录的会转给老师。</p>
+              </div>
+            ) : null}
+
+            {turns.map((turn) =>
+              turn.role === 'me' ? (
+                <div className="lm-ask__row lm-ask__row--me" key={turn.id}>
+                  <p className="lm-ask__bubble">{turn.text}</p>
+                </div>
+              ) : (
+                <div className="lm-ask__row lm-ask__row--bot" key={turn.id}>
+                  <article
+                    className={
+                      'lm-ask__card' +
+                      (turn.status === 'error' ? ' lm-ask__card--error' : '') +
+                      (turn.status === 'done' && turn.source === 'none' ? ' lm-ask__card--miss' : '')
+                    }
+                    aria-busy={turn.status === 'pending' ? 'true' : undefined}
+                  >
+                    {turn.status === 'pending' ? (
+                      <p className="lm-ask__typing">
+                        <span className="lm-ask__dots" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                        <span className="lm-ask__typing-zh">正在查答案…</span>
+                        <span className="lm-ask__typing-en">Searching</span>
+                      </p>
+                    ) : null}
+
+                    {turn.status === 'error' ? (
+                      <>
+                        <p className="lm-ask__err-zh">{ERRORS[turn.error || 'http'].zh}</p>
+                        <p className="lm-ask__err-en">{ERRORS[turn.error || 'http'].en}</p>
+                        <button
+                          type="button"
+                          className="lm-ask__retry"
+                          onClick={() => ask(turn.question, turn.id)}
+                          disabled={busy}
+                        >
+                          重试<span className="lm-ask__retry-en">Retry</span>
+                        </button>
+                      </>
+                    ) : null}
+
+                    {turn.status === 'done' ? (
+                      <>
+                        <div className="lm-ask__card-top">
+                          <span
+                            className={
+                              'lm-ask__badge lm-ask__badge--' +
+                              (SOURCES[turn.source] || SOURCES.none).cls
+                            }
+                          >
+                            <i className="lm-ask__dot" aria-hidden="true" />
+                            {(SOURCES[turn.source] || SOURCES.none).zh}
+                            <span className="lm-ask__badge-en">
+                              {(SOURCES[turn.source] || SOURCES.none).en}
+                            </span>
+                          </span>
+                        </div>
+
+                        {turn.text ? <p className="lm-ask__answer">{turn.text}</p> : null}
+
+                        {turn.refs && turn.refs.length ? (
+                          <ul className="lm-ask__refs" aria-label="依据 / Sources">
+                            {turn.refs.map((ref, i) => (
+                              <li className="lm-ask__ref" key={String(i)}>
+                                {ref.title ? <span className="lm-ask__ref-title">{ref.title}</span> : null}
+                                {ref.excerpt ? (
+                                  <span className="lm-ask__ref-text">{ref.excerpt}</span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+
+                        {turn.unresolved ? (
+                          <div className="lm-ask__miss">
+                            <p className="lm-ask__miss-zh">这个问题还没被收录，已反馈给老师。</p>
+                            <p className="lm-ask__miss-en">
+                              Not covered yet — sent to your counselor.
+                            </p>
+                            <button
+                              type="button"
+                              className="lm-ask__again"
+                              onClick={() => useSuggestion(turn.suggestion || EXAMPLES[0])}
+                            >
+                              换个问法<span className="lm-ask__again-en">Rephrase</span>
+                            </button>
+                            <p className="lm-ask__again-hint">
+                              「{lang === 'en' ? (turn.suggestion || EXAMPLES[0]).en : (turn.suggestion || EXAMPLES[0]).zh}」
+                            </p>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </article>
+                </div>
+              )
+            )}
+          </div>
+        </section>
+
+        {/* ---------- 2. 入学待办 ---------- */}
+        <section className={'lm-ask__tasks' + (open ? ' is-open' : '')}>
+          <h2 className="lm-ask__sr">入学待办 / Onboarding checklist</h2>
+          <button
+            type="button"
+            className="lm-ask__tasks-head"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span className="lm-ask__tasks-titles">
+              <span className="lm-ask__tasks-zh">入学待办</span>
+              <span className="lm-ask__tasks-en">Onboarding checklist</span>
+            </span>
+            <span className="lm-ask__count" aria-label={countKnown ? '已完成 ' + doneCount + ' / ' + total : '进度未知'}>
+              {countText}
+            </span>
+            <IconChevron />
+          </button>
+
+          {countKnown ? (
+            <div className="lm-ask__bar" aria-hidden="true">
+              <span className="lm-ask__bar-fill" style={{ width: pct + '%' }} />
+            </div>
+          ) : null}
+
+          {open ? (
+            <div className="lm-ask__tasks-body">
+              {taskState === 'loading' ? (
+                <div className="lm-ask__sk" aria-hidden="true">
+                  <span className="lm-ask__sk-row" />
+                  <span className="lm-ask__sk-row" />
+                  <span className="lm-ask__sk-row" />
+                </div>
+              ) : null}
+
+              {taskState === 'error' ? (
+                <div className="lm-ask__tasks-state">
+                  <p className="lm-ask__tasks-err">{ERRORS[taskError].zh}，待办没加载出来。</p>
+                  <p className="lm-ask__tasks-err-en">{ERRORS[taskError].en}</p>
+                  <button type="button" className="lm-ask__retry" onClick={loadTasks}>
+                    重试<span className="lm-ask__retry-en">Retry</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {taskState === 'ready' && !total ? (
+                <p className="lm-ask__tasks-empty">
+                  老师还没发布待办。<span className="lm-ask__tasks-empty-en">Nothing here yet.</span>
+                </p>
+              ) : null}
+
+              {taskState === 'ready' && total ? (
+                <ul className="lm-ask__list">
+                  {tasks.map((t) => {
+                    const isDone = done.has(t.id)
+                    const isPending = pending.has(t.id)
+                    const zh = t.title_zh || t.title_en
+                    const en = t.title_zh ? t.title_en : ''
+                    const dueZh = fmtDue(t.due_at, 'zh')
+                    const dueEn = fmtDue(t.due_at, 'en')
+                    return (
+                      <li
+                        className={
+                          'lm-ask__task' +
+                          (isDone ? ' is-done' : '') +
+                          (isPending ? ' is-pending' : '')
+                        }
+                        key={t.id}
+                      >
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={isDone}
+                          aria-label={(isDone ? '取消：' : '勾选：') + (t.title_zh || t.title_en)}
+                          className="lm-ask__tick"
+                          onClick={() => toggleTask(t.id)}
+                          disabled={isPending}
+                        >
+                          <span className={'lm-ask__box' + (isDone ? ' is-on' : '')}>
+                            {isDone ? <IconCheck /> : null}
+                          </span>
+                        </button>
+                        <div className="lm-ask__task-body">
+                          <p className="lm-ask__task-title">{zh}</p>
+                          {en ? <p className="lm-ask__task-title-en">{en}</p> : null}
+                          {dueZh || dueEn ? (
+                            <p className="lm-ask__due">
+                              截止 {dueZh}
+                              {dueEn ? <span className="lm-ask__due-en"> · Due {dueEn}</span> : null}
+                            </p>
+                          ) : null}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : null}
+
+              {note ? (
+                <p className="lm-ask__note" role="status">
+                  {note === 'save'
+                    ? '没保存上，再点一下试试 / Could not save — tap again'
+                    : '进度没同步上，勾选仍会计数 / Progress not synced'}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        {/* ---------- 3. 底部小链接 ---------- */}
+        {noticeId ? (
+          <p className="lm-ask__foot">
+            <a className="lm-ask__foot-link" href={'#/s/' + encodeURIComponent(noticeId)}>
+              查看通知<span className="lm-ask__foot-en">View notice →</span>
+            </a>
+          </p>
+        ) : null}
+      </main>
+    </div>
+  )
+}

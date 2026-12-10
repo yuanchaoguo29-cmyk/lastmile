@@ -1,15 +1,19 @@
-/* 学生端界面文案（不含通知正文）—— 冻结。
-   加语言只加一个对象 + 在 LANGS 里加 code，其他代码不用动。 */
+/* 学生端界面文案（不含通知正文）。
+   顺序固定：en 在前、zh 在后；只有这两种语言。
+   t() 在缺键时先看 EXTRA，再退回英文，最后退回键名。 */
 
-export const LANGS = ['zh', 'en', 'ru', 'vi', 'th', 'id']
+export const DEFAULT_LANG = 'en'
+
+export const LANGS = ['zh', 'en']
 
 export const LANG_LABEL = {
   zh: '中文',
-  en: 'English',
-  ru: 'Русский',
-  vi: 'Tiếng Việt',
-  th: 'ไทย',
-  id: 'Bahasa'
+  en: 'English'
+}
+
+/* 只认 zh / en：老链接、老缓存里的 ru/vi/th/id 一律落到默认语言 */
+export function normLang(v) {
+  return v === 'zh' ? 'zh' : DEFAULT_LANG
 }
 
 const en = {
@@ -84,165 +88,19 @@ const zh = {
   back: '返回'
 }
 
-const ru = {
-  appName: 'LastMile',
-  tagline: 'Объявление, объяснённое.',
-  what: 'Что это',
-  do: 'Что нужно сделать',
-  deadline: 'Срок',
-  place: 'Где',
-  bring: 'Взять с собой',
-  listen: 'Слушать',
-  stop: 'Стоп',
-  addCalendar: 'В календарь',
-  understand: 'Я понял, сделаю вовремя',
-  needHelp: 'Мне нужна помощь',
-  helpTitle: 'Что для вас сложно?',
-  helpPlaceholder: 'Например: мой паспорт на переоформлении',
-  helpSend: 'Отправить, преподаватель свяжется',
-  confirmedTitle: 'Подтверждение отправлено',
-  confirmedBody: 'Куратор получил ваше подтверждение.',
-  helpDoneTitle: 'Ваша трудность записана',
-  helpDoneBody: 'Куратор скоро с вами свяжется.',
-  classProgress: 'студентов подтвердили',
-  quizTitle: 'Проверка: вы поняли?',
-  quizCorrect: 'Верно',
-  quizWrong: 'Посмотрите оригинал ещё раз',
-  quizRetry: 'Ещё раз',
-  officialTitle: 'По таким вопросам обращайтесь в официальный канал',
-  officialNote: 'Мы не отвечаем на вопросы о визе, ВНЖ, медосмотре, психике и безопасности.',
-  seeOriginal: 'Оригинал на китайском',
-  yourId: 'Номер студента',
-  yourName: 'Имя',
-  loading: 'Загрузка',
-  daysLeft: 'осталось',
-  overdue: 'Просрочено',
-  back: 'Назад'
-}
+const TABLE = { en, zh }
 
-const vi = {
-  appName: 'LastMile',
-  tagline: 'Thông báo, được giải thích rõ.',
-  what: 'Đây là việc gì',
-  do: 'Bạn cần làm gì',
-  deadline: 'Hạn chót',
-  place: 'Địa điểm',
-  bring: 'Mang theo',
-  listen: 'Nghe',
-  stop: 'Dừng',
-  addCalendar: 'Thêm vào lịch',
-  understand: 'Tôi đã hiểu, tôi sẽ làm đúng hạn',
-  needHelp: 'Tôi cần giúp đỡ',
-  helpTitle: 'Bạn khó khăn ở đâu?',
-  helpPlaceholder: 'Ví dụ: hộ chiếu của tôi đang được cấp lại',
-  helpSend: 'Gửi, giáo viên sẽ liên hệ',
-  confirmedTitle: 'Đã gửi xác nhận',
-  confirmedBody: 'Giáo viên phụ trách đã nhận xác nhận của bạn.',
-  helpDoneTitle: 'Đã ghi nhận khó khăn của bạn',
-  helpDoneBody: 'Giáo viên sẽ sớm liên hệ với bạn.',
-  classProgress: 'sinh viên đã xác nhận',
-  quizTitle: 'Kiểm tra: bạn đã hiểu chưa?',
-  quizCorrect: 'Đúng rồi',
-  quizWrong: 'Xem lại nguyên văn',
-  quizRetry: 'Thử lại',
-  officialTitle: 'Với câu hỏi này, hãy dùng kênh chính thức',
-  officialNote: 'Chúng tôi không trả lời về visa, cư trú, khám sức khỏe, tâm lý hay an toàn.',
-  seeOriginal: 'Xem bản gốc tiếng Trung',
-  yourId: 'Mã số sinh viên',
-  yourName: 'Họ tên',
-  loading: 'Đang tải',
-  daysLeft: 'còn lại',
-  overdue: 'Đã quá hạn',
-  back: 'Quay lại'
-}
-
-const th = {
-  appName: 'LastMile',
-  tagline: 'ประกาศที่อธิบายให้เข้าใจ',
-  what: 'เรื่องนี้คืออะไร',
-  do: 'คุณต้องทำอะไร',
-  deadline: 'กำหนดส่ง',
-  place: 'สถานที่',
-  bring: 'เตรียมเอกสาร',
-  listen: 'ฟัง',
-  stop: 'หยุด',
-  addCalendar: 'เพิ่มในปฏิทิน',
-  understand: 'ฉันเข้าใจแล้ว จะทำให้ทันเวลา',
-  needHelp: 'ฉันต้องการความช่วยเหลือ',
-  helpTitle: 'ติดอะไรอยู่?',
-  helpPlaceholder: 'เช่น พาสปอร์ตของฉันกำลังทำใหม่',
-  helpSend: 'ส่ง แล้วครูจะติดต่อกลับ',
-  confirmedTitle: 'ส่งใบตอบรับแล้ว',
-  confirmedBody: 'อาจารย์ได้รับใบตอบรับของคุณแล้ว',
-  helpDoneTitle: 'บันทึกปัญหาแล้ว',
-  helpDoneBody: 'อาจารย์จะติดต่อคุณโดยเร็ว',
-  classProgress: 'คนตอบรับแล้ว',
-  quizTitle: 'ตรวจสอบ: เข้าใจแล้วหรือยัง',
-  quizCorrect: 'ถูกต้อง',
-  quizWrong: 'อ่านต้นฉบับอีกครั้ง',
-  quizRetry: 'ลองอีกครั้ง',
-  officialTitle: 'เรื่องแบบนี้โปรดใช้ช่องทางทางการ',
-  officialNote: 'เราไม่ตอบคำถามเรื่องวีซ่า ถิ่นที่อยู่ ตรวจสุขภาพ สุขภาพจิต และความปลอดภัย',
-  seeOriginal: 'ดูต้นฉบับภาษาจีน',
-  yourId: 'รหัสนักศึกษา',
-  yourName: 'ชื่อ',
-  loading: 'กำลังโหลด',
-  daysLeft: 'เหลือ',
-  overdue: 'เลยกำหนด',
-  back: 'ย้อนกลับ'
-}
-
-const id = {
-  appName: 'LastMile',
-  tagline: 'Pengumuman, dijelaskan.',
-  what: 'Ini tentang apa',
-  do: 'Yang harus kamu lakukan',
-  deadline: 'Batas waktu',
-  place: 'Tempat',
-  bring: 'Bawa',
-  listen: 'Dengarkan',
-  stop: 'Berhenti',
-  addCalendar: 'Tambah ke kalender',
-  understand: 'Saya paham, akan saya kerjakan',
-  needHelp: 'Saya butuh bantuan',
-  helpTitle: 'Apa kesulitanmu?',
-  helpPlaceholder: 'Contoh: paspor saya sedang diperpanjang',
-  helpSend: 'Kirim, guru akan menghubungi',
-  confirmedTitle: 'Konfirmasi terkirim',
-  confirmedBody: 'Pembimbing sudah menerima konfirmasimu.',
-  helpDoneTitle: 'Kesulitanmu sudah dicatat',
-  helpDoneBody: 'Pembimbing akan segera menghubungimu.',
-  classProgress: 'mahasiswa sudah konfirmasi',
-  quizTitle: 'Periksa: sudah paham?',
-  quizCorrect: 'Benar',
-  quizWrong: 'Baca teks aslinya lagi',
-  quizRetry: 'Coba lagi',
-  officialTitle: 'Untuk hal seperti ini, gunakan jalur resmi',
-  officialNote: 'Kami tidak menjawab soal visa, izin tinggal, medis, kesehatan mental, atau keselamatan.',
-  seeOriginal: 'Lihat aslinya (Mandarin)',
-  yourId: 'NIM',
-  yourName: 'Nama',
-  loading: 'Memuat',
-  daysLeft: 'tersisa',
-  overdue: 'Lewat batas',
-  back: 'Kembali'
-}
-
-const TABLE = { en, zh, ru, vi, th, id }
-
-/* 后加的键集中放这里，避免动上面 6 个大对象 */
+/* 后加的键集中放这里，避免动上面两个大对象 */
 const EXTRA = {
   en: { langPending: 'Translating…', langUnavailable: 'Not available in this language yet' },
-  zh: { langPending: '翻译中…', langUnavailable: '这份通知还没有这个语言的版本' },
-  ru: { langPending: 'Перевод…', langUnavailable: 'Эта языковая версия пока недоступна' },
-  vi: { langPending: 'Đang dịch…', langUnavailable: 'Ngôn ngữ này chưa có bản dịch' },
-  th: { langPending: 'กำลังแปล…', langUnavailable: 'ยังไม่มีฉบับภาษานี้' },
-  id: { langPending: 'Menerjemahkan…', langUnavailable: 'Versi bahasa ini belum tersedia' }
+  zh: { langPending: '翻译中…', langUnavailable: '这份通知还没有这个语言的版本' }
 }
 
 export function t(lang, key) {
-  const pack = TABLE[lang] || TABLE.en
-  return pack[key] ?? EXTRA[lang]?.[key] ?? EXTRA.en[key] ?? TABLE.en[key] ?? key
+  const pack = TABLE[lang] || TABLE[DEFAULT_LANG]
+  /* 不认识的语种不查 EXTRA[lang]，直接落到英文，免得再留一份 ru/vi 文案 */
+  const extra = TABLE[lang] ? EXTRA[lang] : EXTRA[DEFAULT_LANG]
+  return pack[key] ?? extra?.[key] ?? EXTRA[DEFAULT_LANG][key] ?? TABLE[DEFAULT_LANG][key] ?? key
 }
 
 export function makeT(lang) {

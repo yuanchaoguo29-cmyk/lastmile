@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getDb, tx, uid } from './db.js'
 import { parseStudentId, ID_DIGIT_OF_DEGREE } from './student-id.js'
+import { seedQa } from './qa/seed.js'
 
 /* =========================================================================
    一、三份通知正文（冻结，照抄 docs/seed-notices.md）
@@ -334,8 +335,8 @@ const QUIZ_3 = {
 }
 
 /* =========================================================================
-   四、通知 1 的三语翻译（en / ru / vi）。通知 2、3 故意不写，
-   留给现场演示点「生成翻译」出真 AI 结果。
+   四、通知 1 的英文翻译（只保留 zh / en 两种语言，ru / vi / th / id 已按融合契约删除）。
+   通知 2、3 故意不写，留给现场演示点「生成翻译」出真 AI 结果。
    quiz.answer_index 与中文母版保持一致（0）
    ========================================================================= */
 
@@ -389,105 +390,13 @@ const T1_EN = {
   }
 }
 
-const T1_RU = {
-  lang: 'ru',
-  title: 'Продление вида на жительство для иностранных студентов набора 2026 года',
-  one_line:
-    'До 25 ноября 2026 г., 17:00, лично принесите паспорт в каб. 204, корп. Тунбо A, чтобы продлить вид на жительство.',
-  what: 'По требованию Управления по делам въезда и выезда УВД г. Чэнду срок действия вида на жительство иностранных студентов заканчивается. Университет оформляет продление централизованно. Явиться нужно лично.',
-  who: 'Все иностранные студенты набора 2026 года (120 человек, бакалавры и магистранты).',
-  actions: [
-    {
-      order: 1,
-      text: 'Подготовьте паспорт (оригинал + 1 копия страницы с фото, визы и штампа о въезде), студенческий билет и 2 фотографии 2 дюйма на белом фоне.'
-    },
-    {
-      order: 2,
-      text: 'До 25.11.2026, 17:00, лично придите в каб. 204, корп. Тунбо A (Центр по работе с иностранными студентами) и заполните бланк заявления на визу на месте.'
-    },
-    { order: 3, text: 'Сдайте документы лично и убедитесь, что их приняли. Через посредников нельзя.' },
-    {
-      order: 4,
-      text: 'Вопросы: г-жа Чжан 028-87092233 / г-жа Ли 028-87092234 (рабочие дни 9:00-11:30, 14:00-17:00).'
-    }
-  ],
-  deadline_text: '25 ноября 2026 (среда), 17:00',
-  place_text: 'каб. 204, корп. Тунбо A, кампус Люлинь (Центр по работе с иностранными студентами)',
-  materials: [
-    'Паспорт: оригинал + 1 копия (страница с фото, виза, штамп о въезде)',
-    'Студенческий билет (оригинал)',
-    'Бланк заявления на визу (получить и заполнить на месте)',
-    '2 фотографии 2 дюйма на белом фоне'
-  ],
-  consequence:
-    'Если не оформить вовремя, просроченный вид на жительство будет считаться незаконным пребыванием; ответственность несёте вы.',
-  quiz: {
-    question: 'Что нужно сделать и до какого срока?',
-    options: [
-      'До 25 ноября 17:00 лично принести паспорт и другие документы в каб. 204, корп. Тунбо A, для продления вида на жительство',
-      'Ждать в общежитии, преподаватель сам придёт и заберёт паспорт',
-      'Заполнить форму в интернете и отдать копию паспорта старосте группы',
-      'Можно прийти в любой рабочий день после 25 ноября, на вид на жительство это не влияет'
-    ],
-    answer_index: 0,
-    source_span: '须本人到场办理，不接受代办',
-    explain:
-      'В объявлении сказано: до 25.11.2026, 17:00, лично, с паспортом и остальными документами, в каб. 204, корп. Тунбо A. Через посредников нельзя.'
-  }
-}
-
-const T1_VI = {
-  lang: 'vi',
-  title: 'Gia hạn giấy phép cư trú cho sinh viên quốc tế khóa 2026',
-  one_line:
-    'Trước 17:00 ngày 25/11/2026, đích thân mang hộ chiếu đến phòng 204, tòa nhà Thông Bác A để gia hạn giấy phép cư trú.',
-  what: 'Theo yêu cầu của Cục Quản lý xuất nhập cảnh Công an TP. Thành Đô, giấy phép cư trú của sinh viên quốc tế sắp hết hạn. Nhà trường tổ chức gia hạn tập trung, sinh viên phải trực tiếp đến nộp.',
-  who: 'Toàn bộ sinh viên quốc tế khóa 2026 (120 người, gồm đại học và thạc sĩ).',
-  actions: [
-    {
-      order: 1,
-      text: 'Chuẩn bị hộ chiếu (bản gốc + 1 bản photo trang ảnh, trang visa, trang dấu nhập cảnh), thẻ sinh viên và 2 ảnh 2 tấc nền trắng.'
-    },
-    {
-      order: 2,
-      text: 'Trước 17:00 ngày 25/11/2026, đích thân đến phòng 204, tòa nhà Thông Bác A (Trung tâm Công tác Sinh viên Quốc tế) nhận và điền tờ khai xin thị thực tại chỗ.'
-    },
-    { order: 3, text: 'Trực tiếp nộp hồ sơ và xác nhận đã được tiếp nhận, không được nhờ người làm thay.' },
-    {
-      order: 4,
-      text: 'Có thắc mắc: cô Trương 028-87092233 / cô Lý 028-87092234 (ngày làm việc 9:00-11:30, 14:00-17:00).'
-    }
-  ],
-  deadline_text: '17:00 ngày 25/11/2026 (thứ Tư)',
-  place_text: 'Phòng 204, tòa nhà Thông Bác A, cơ sở Liễu Lâm (Trung tâm Công tác Sinh viên Quốc tế)',
-  materials: [
-    'Hộ chiếu: bản gốc + 1 bản photo (trang ảnh, trang visa, trang dấu nhập cảnh)',
-    'Thẻ sinh viên (bản gốc)',
-    'Tờ khai xin thị thực (nhận và điền tại chỗ)',
-    '2 ảnh 2 tấc nền trắng'
-  ],
-  consequence:
-    'Nếu không làm đúng hạn, giấy phép cư trú hết hạn sẽ bị coi là cư trú bất hợp pháp, bạn tự chịu trách nhiệm.',
-  quiz: {
-    question: 'Thông báo yêu cầu bạn làm gì và hạn chót là khi nào?',
-    options: [
-      'Trước 17:00 ngày 25/11, đích thân mang hộ chiếu và giấy tờ đến phòng 204, tòa nhà Thông Bác A để gia hạn giấy phép cư trú',
-      'Ở ký túc xá chờ giáo viên đến lấy hộ chiếu, nhà trường làm thay',
-      'Điền form trên mạng rồi đưa bản photo hộ chiếu cho lớp trưởng',
-      'Đi vào bất kỳ ngày làm việc nào sau 25/11 cũng được, không ảnh hưởng giấy phép cư trú'
-    ],
-    answer_index: 0,
-    source_span: '须本人到场办理，不接受代办',
-    explain:
-      'Thông báo ghi: trước 17:00 ngày 25/11/2026, đích thân mang hộ chiếu và giấy tờ đến phòng 204, tòa nhà Thông Bác A; không được nhờ người làm thay.'
-  }
-}
-
-const TRANSLATIONS_1 = { en: T1_EN, ru: T1_RU, vi: T1_VI }
+const TRANSLATIONS_1 = { en: T1_EN }
 
 /* =========================================================================
    五、120 人名单
-   语言分布：ru 36 / en 32 / vi 20 / th 16 / id 16（沿用原来的比例，整体扩到 120 人）
+   姓名池/国籍比例：ru 36 / en 32 / vi 20 / th 16 / id 16（沿用原来的比例，整体扩到 120 人）。
+   注意：这只决定「示例学生叫什么名字、是哪国人」，students.lang 一律写 'en'
+   （融合契约 §0 只保留 zh / en）。
    学号按「学历 + 年级 + 流水」编码，8 位纯数字，能被 server/student-id.js 解析回同样的学历/年级：
      d1      1 = 博士 / 2 = 硕士 / 5 = 本科
      d2 d3   年级：23 → 2023级 / 24 → 2024级 / 26 → 2026级
@@ -730,7 +639,10 @@ function forceSlotLang(slots, index, lang) {
   }
 }
 
-/** 生成 120 条名单（纯函数，方便断言） */
+/** 生成 120 条名单（纯函数，方便断言）
+ *  融合契约 §0：只有 zh / en 两种语言，所以名单里的 lang 一律写 'en'。
+ *  slots 仍然按原来的语言配额决定「姓名池 / 国籍」，保证姓名与国籍对得上；
+ *  它只影响示例数据长什么样，不再写进 students.lang。 */
 export function buildRoster() {
   const slots = planLangSlots()
   forceSlotLang(slots, PROTAGONISTS.vi.index - 1, 'vi')
@@ -766,7 +678,8 @@ export function buildRoster() {
       student_id: profile.student_id,
       name: person.name,
       name_en: person.name_en,
-      lang,
+      // 只保留 zh / en：母语偏好统一成英文（界面在 zh / en 之间切换）
+      lang: 'en',
       class_no: profile.class_no,
       cohort: profile.cohort,
       // 示例学生不属于任何辅导员：owner_staff_id = NULL，只有总管看得见
@@ -802,7 +715,8 @@ const DEMO_CONFIRMED = [
 const DEMO_HELP = {
   student_id: PROG_VI_ID, // 越南主角（22600086）
   hour: 2.5,
-  message: 'Hộ chiếu của tôi đang được cấp lại, chưa có bản gốc. / 我的护照正在补办，暂时没有原件。'
+  // 只留 zh / en 两种语言（原越南语求助文案已按契约删除）
+  message: 'My passport is being reissued, so I do not have the original yet. / 我的护照正在补办，暂时没有原件。'
 }
 
 const DEMO_SEEN_ONLY = { student_id: PROG_RU_ID, hour: 4.2 } // 俄罗斯主角（22600089）
@@ -1021,11 +935,19 @@ function insertDemoRefusals(db, noticeId, publishedMs) {
   return DEMO_REFUSALS.length
 }
 
-/** 只在 notices 为空时灌数据；已有数据直接跳过（首次启动由 api.js 调一次） */
+/** 只在 notices 为空时灌数据；已有数据直接跳过（首次启动由 api.js 调一次）。
+ *  问答台的知识库/入学待办不依赖 notices，所以先单独灌一次（幂等，同 id 跳过）。 */
 export function seedIfEmpty() {
   const db = getDb()
+  let qa = { kb: 0, tasks: 0 }
+  try {
+    qa = seedQa()
+  } catch (e) {
+    console.error('[seed] 问答台种子写入失败（继续）：', e?.message || e)
+  }
+
   const existed = db.prepare('SELECT COUNT(*) AS c FROM notices').get()
-  if (Number(existed?.c || 0) > 0) return { seeded: false }
+  if (Number(existed?.c || 0) > 0) return { seeded: false, qa }
 
   const nowMs = Date.now()
   const publishedMs = nowMs - PUBLISH_AGE_HOURS * 3600 * 1000
@@ -1158,6 +1080,9 @@ if (isDirectRun) {
       )
     } else {
       console.log('[seed] notices 表非空，跳过。要清空回执请运行：node server/seed.js --reset')
+    }
+    if (out.qa && (out.qa.kb || out.qa.tasks)) {
+      console.log(`[seed] 问答台：知识库 +${out.qa.kb} 条 / 入学待办 +${out.qa.tasks} 条`)
     }
   }
 }

@@ -10,10 +10,20 @@ import './styles/target-picker.css'
 import './styles/staff-panel.css'
 import './styles/account-panel.css'
 import './styles/mail-dialog.css'
+import './styles/portal.css'
+import './styles/qa-desk.css'
+import './styles/student-ask.css'
+import Portal from './portal/Portal.jsx'
 import CounselorApp from './counselor/CounselorApp.jsx'
+import QaDesk from './counselor/QaDesk.jsx'
 import StudentApp from './student/StudentApp.jsx'
+import StudentAsk from './student/StudentAsk.jsx'
+import { getCounselorKey, getCounselorUser } from './lib/api.js'
 
 const LAST_KEY = 'lm.lastNotice'
+const LANG_KEY = 'lm.lang'
+/* 没有哈希时的落地页：融合门户 */
+const HOME = '#/'
 
 /* 从主屏幕图标打开（manifest 的 start_url 是 /?pwa=1）时，
    直接回到学生上次看的那份通知，而不是一个空白入口。 */
@@ -34,14 +44,37 @@ function bootRedirect() {
 }
 bootRedirect()
 
+/* 语言只留 zh / en，默认 en：老链接、老缓存里的 ru/vi/th/id 一律清掉，
+   否则学生会带着一个已经不存在的语种去请求翻译。 */
+function bootLang() {
+  try {
+    const cur = localStorage.getItem(LANG_KEY)
+    if (cur !== 'zh' && cur !== 'en') localStorage.setItem(LANG_KEY, 'en')
+  } catch {
+    /* 隐私模式下写不进去，各页面自己退回 en */
+  }
+}
+bootLang()
+
 function useRoute() {
-  const [hash, setHash] = useState(() => location.hash || '#/c')
+  const [hash, setHash] = useState(() => location.hash || HOME)
   useEffect(() => {
-    const on = () => setHash(location.hash || '#/c')
+    const on = () => setHash(location.hash || HOME)
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
   return hash
+}
+
+/* #/c/ask 要已登录：localStorage 里有账号 + 密钥才放行，否则退回 #/c 的门口。
+   读的是 api.js 的同一对键（lm.counselor_user / lm.counselor_key），不另起一套。 */
+function QaDeskGate() {
+  const [allowed] = useState(() => Boolean(getCounselorUser() && getCounselorKey()))
+  useEffect(() => {
+    if (!allowed) location.replace('#/c')
+  }, [allowed])
+  if (!allowed) return null
+  return <QaDesk />
 }
 
 function App() {
@@ -60,7 +93,15 @@ function App() {
   if (isStudent) {
     return <StudentApp id={parts[1]} sub={parts[2] || null} />
   }
-  return <CounselorApp id={parts[1] || null} />
+  if (parts[0] === 'ask') {
+    return <StudentAsk />
+  }
+  if (parts[0] === 'c') {
+    /* #/c/ask 是辅导员问答台；注意别把它当成通知 id 丢给 CounselorApp */
+    if (parts[1] === 'ask') return <QaDeskGate />
+    return <CounselorApp id={parts[1] || null} />
+  }
+  return <Portal />
 }
 
 createRoot(document.getElementById('root')).render(<App />)

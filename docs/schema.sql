@@ -109,6 +109,89 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at TEXT
 );
 
+-- ============================================================================
+-- v3：SWUFE30 问答台（融合版契约 docs/merge-contract.md §2）
+-- 表名/字段名与契约逐字一致；原 Python 版的 kb_entries / documents / doc_chunks /
+-- unresolved_questions / tasks / progress 分散表全部收敛成下面 7 张。
+-- ============================================================================
+
+-- 知识库条目：标题 + 正文各 zh/en 一份；tags 是 JSON 数组（别名 + 关键词，供检索打分）
+CREATE TABLE IF NOT EXISTS kb_entry (
+  id         TEXT PRIMARY KEY,
+  title_zh   TEXT,
+  title_en   TEXT,
+  body_zh    TEXT,
+  body_en    TEXT,
+  tags       TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+
+-- 上传的文档：只存元数据，正文在 doc_chunk（status=ready 才参与检索）
+CREATE TABLE IF NOT EXISTS doc (
+  id          TEXT PRIMARY KEY,
+  filename    TEXT,
+  mime        TEXT,
+  bytes       INTEGER,
+  status      TEXT,
+  text_len    INTEGER,
+  uploaded_at TEXT
+);
+
+-- 文档分块：LIKE / 分词打分都在这张表上做（Node 侧不上 FTS5）
+CREATE TABLE IF NOT EXISTS doc_chunk (
+  id     TEXT PRIMARY KEY,
+  doc_id TEXT NOT NULL,
+  idx    INTEGER,
+  text   TEXT
+);
+
+-- 未收录的问题：同问题累加 count；status: open | resolved | ignored
+CREATE TABLE IF NOT EXISTS unresolved (
+  id       TEXT PRIMARY KEY,
+  question TEXT,
+  lang     TEXT,
+  count    INTEGER,
+  first_at TEXT,
+  last_at  TEXT,
+  status   TEXT
+);
+
+-- 问答日志：source 只有 kb | doc | none 三种
+CREATE TABLE IF NOT EXISTS qa_log (
+  id         TEXT PRIMARY KEY,
+  question   TEXT,
+  lang       TEXT,
+  source     TEXT,
+  created_at TEXT
+);
+
+-- 入学待办清单（active=1 才展示，按 sort 升序）
+CREATE TABLE IF NOT EXISTS task (
+  id         TEXT PRIMARY KEY,
+  title_zh   TEXT,
+  title_en   TEXT,
+  body_zh    TEXT,
+  body_en    TEXT,
+  due_at     TEXT,
+  sort       INTEGER,
+  active     INTEGER,
+  created_at TEXT
+);
+
+-- 学生勾选进度：一个学生一个任务最多一行
+CREATE TABLE IF NOT EXISTS task_progress (
+  student_id TEXT,
+  task_id    TEXT,
+  done_at    TEXT,
+  PRIMARY KEY (student_id, task_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_chunk_doc     ON doc_chunk(doc_id);
+CREATE INDEX IF NOT EXISTS idx_unresolved_status ON unresolved(status, count);
+CREATE INDEX IF NOT EXISTS idx_qa_log_created    ON qa_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_task_sort         ON task(active, sort);
+
 CREATE INDEX IF NOT EXISTS idx_receipts_notice ON receipts(notice_id);
 CREATE INDEX IF NOT EXISTS idx_events_notice   ON events(notice_id);
 CREATE INDEX IF NOT EXISTS idx_refusals_notice ON refusals(notice_id);

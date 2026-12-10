@@ -1,0 +1,228 @@
+/* 融合门户样式 —— 归属 portal。选择器一律以 .lm-portal 开头，颜色只取 tokens.css。 */
+
+.lm-portal {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  background:
+    radial-gradient(900px 460px at 10% -8%, rgba(61, 220, 151, 0.1), transparent 62%),
+    radial-gradient(820px 480px at 98% 4%, rgba(91, 157, 255, 0.09), transparent 60%),
+    var(--navy-900);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  color-scheme: dark;
+}
+
+.lm-portal :focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+.lm-portal ::selection {
+  background: rgba(61, 220, 151, 0.28);
+}
+
+.lm-portal-in {
+  width: 100%;
+  max-width: 860px;
+}
+
+/* ---------- 标题区 ---------- */
+
+.lm-portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 26px;
+}
+
+.lm-portal-mark {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid rgba(61, 220, 151, 0.55);
+  background: rgba(61, 220, 151, 0.12);
+  color: var(--mint);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.lm-portal-brand-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+.lm-portal-title {
+  margin: 0;
+  font-size: clamp(34px, 7vw, 56px);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* 「×」在字面上不留空格（契约写的是 LastMile×Swufe30），靠这点间距让它读得开 */
+.lm-portal-x {
+  display: inline-block;
+  margin: 0 0.12em;
+  color: var(--mint);
+  font-weight: 600;
+}
+
+.lm-portal-sub {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- 两个入口 ---------- */
+
+.lm-portal-entries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 38px;
+}
+
+.lm-portal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 26px 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--navy-700), var(--navy-800));
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.lm-portal-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+}
+
+.lm-portal-card:active {
+  transform: translateY(-1px);
+}
+
+.lm-portal-card.is-counselor:hover {
+  border-color: rgba(61, 220, 151, 0.55);
+  background: linear-gradient(180deg, rgba(61, 220, 151, 0.09), var(--navy-800));
+}
+
+.lm-portal-card.is-student:hover {
+  border-color: rgba(91, 157, 255, 0.55);
+  background: linear-gradient(180deg, rgba(91, 157, 255, 0.09), var(--navy-800));
+}
+
+.lm-portal-card-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.lm-portal-card.is-counselor:hover .lm-portal-card-kicker {
+  color: var(--mint);
+}
+
+.lm-portal-card.is-student:hover .lm-portal-card-kicker {
+  color: var(--blue);
+}
+
+.lm-portal-card-title {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.lm-portal-card-desc {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.lm-portal-card-go {
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.lm-portal-card.is-counselor:hover .lm-portal-card-go {
+  color: var(--mint);
+  transform: translateX(3px);
+}
+
+.lm-portal-card.is-student:hover .lm-portal-card-go {
+  color: var(--blue);
+  transform: translateX(3px);
+}
+
+/* ---------- 手机竖屏：两卡上下排列 ---------- */
+
+@media (max-width: 760px) {
+  .lm-portal {
+    align-items: flex-start;
+    padding: 40px 18px 44px;
+  }
+
+  .lm-portal-brand {
+    margin-bottom: 20px;
+  }
+
+  .lm-portal-title {
+    font-size: clamp(30px, 9vw, 40px);
+    line-height: 1.15;
+  }
+
+  .lm-portal-sub {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .lm-portal-entries {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 28px;
+  }
+
+  .lm-portal-card {
+    padding: 22px 20px 20px;
+  }
+
+  .lm-portal-card-title {
+    font-size: 20px;
+  }
+}
+
+/* 竖屏但不算窄的机器（平板）也上下排，避免两卡被压成细条 */
+@media (orientation: portrait) and (max-width: 900px) {
+  .lm-portal-entries {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-portal-card,
+  .lm-portal-card:hover,
+  .lm-portal-card:active,
+  .lm-portal-card-go {
+    transform: none;
+    transition: none;
+  }
+}

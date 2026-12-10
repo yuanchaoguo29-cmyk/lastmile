@@ -154,6 +154,35 @@
   gap: 10px;
 }
 
+/* logo 右边的小入口：问答台。和顶栏其他控件同一套字号/描边，不做成大按钮 */
+.lm-counselor-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lm-counselor-quicklink {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.lm-counselor-quicklink:hover {
+  color: var(--mint);
+  border-color: rgba(61, 220, 151, 0.5);
+  background: rgba(61, 220, 151, 0.07);
+}
+
 .lm-counselor-clock {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -2404,6 +2433,25 @@
 @media (max-width: 520px) {
   .lm-counselor-brand-sub {
     letter-spacing: 0.1em;
+  }
+
+  /* 顶栏挤在一起时：品牌名让位（省略号），问答台入口保留但收窄 */
+  .lm-counselor-top-left {
+    gap: 8px;
+  }
+
+  .lm-counselor-brand-text {
+    min-width: 0;
+  }
+
+  .lm-counselor-brand-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lm-counselor-quicklink {
+    padding: 4px 8px;
+    font-size: 11px;
   }
 
   .lm-counselor-keydot {

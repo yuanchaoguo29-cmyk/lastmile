@@ -118,7 +118,7 @@ async function main() {
   }
 
   sec('5. 学生端取数（多语言 + 不泄漏答案）')
-  for (const lang of ['zh', 'en', 'ru', 'vi']) {
+  for (const lang of ['zh', 'en']) {
     const r = await call('GET', `/api/student/notice/${nid}?lang=${lang}&student_id=${SID}`)
     ok(`lang=${lang} 200`, r.status === 200, r.status)
     if (lang === 'en') {
@@ -135,7 +135,7 @@ async function main() {
 
   sec('6. 已读打点')
   {
-    const r = await call('POST', `/api/student/notice/${nid}/seen`, { student_id: SID, lang: 'vi' })
+    const r = await call('POST', `/api/student/notice/${nid}/seen`, { student_id: SID, lang: 'en' })
     ok('seen 200', r.status === 200, r.data)
   }
 
@@ -159,7 +159,7 @@ async function main() {
     const r = await call('POST', `/api/student/notice/${nid}/receipt`, {
       student_id: SID,
       name: 'NGUYEN Van Anh',
-      lang: 'vi',
+      lang: 'en',
       kind: 'confirm'
     })
     ok('回执 200', r.status === 200, r.data)
@@ -177,7 +177,7 @@ async function main() {
     const dup = await call('POST', `/api/student/notice/${nid}/receipt`, {
       student_id: SID,
       name: 'NGUYEN Van Anh',
-      lang: 'vi',
+      lang: 'en',
       kind: 'confirm'
     })
     ok('重复回执幂等（仍 200）', dup.status === 200, dup.status)
@@ -188,7 +188,7 @@ async function main() {
     const r = await call('POST', `/api/student/notice/${nid}/receipt`, {
       student_id: SID_RU,
       name: 'Daria Ivanova',
-      lang: 'ru',
+      lang: 'en',
       kind: 'help',
       help_message: '我的护照正在补办'
     })
@@ -237,18 +237,18 @@ async function main() {
   sec('12. 翻译生成（真调 DeepSeek）')
   {
     const t0 = Date.now()
-    const r = await call('POST', `/api/notices/${nid}/translate`, { langs: ['th'] }, { counselor: true })
+    const r = await call('POST', `/api/notices/${nid}/translate`, { langs: ['en'] }, { counselor: true })
     ok('translate 200', r.status === 200, r.data)
-    const th = r.data.translations?.th
+    const en = r.data.translations?.en
     const failed = Array.isArray(r.data.failed) ? r.data.failed : []
-    if (th) {
-      ok('返回泰语版本', !!th, Object.keys(r.data.translations || {}))
-      ok('泰语 one_line 非空', !!th.one_line, th.one_line)
+    if (en) {
+      ok('返回英文版本', !!en, Object.keys(r.data.translations || {}))
+      ok('英文 one_line 非空', !!en.one_line, en.one_line)
     } else if (failed.length) {
       pass++
-      console.log(`  ○ SKIP 泰语未生成（AI 不可用，failed=${failed.join(',')}）—— 配好可用的 key 后这一项才有意义`)
+      console.log(`  ○ SKIP 英文未生成（AI 不可用，failed=${failed.join(',')}）—— 配好可用的 key 后这一项才有意义`)
     } else {
-      ok('返回泰语版本', false, '既没有 translations.th 也没有 failed')
+      ok('返回英文版本', false, '既没有 translations.en 也没有 failed')
     }
     console.log(`    耗时 ${Date.now() - t0}ms`)
   }

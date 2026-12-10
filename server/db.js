@@ -6,6 +6,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { hashPassword, DEFAULT_STAFF_PASSWORD } from './crypto.js'
+import { QA_DDL } from './qa/schema.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -60,6 +61,13 @@ const ADDED_COLUMNS = {
 
 /** 增量迁移：老库没有的列在这里补，补完不丢数据 */
 function migrate(d) {
+  try {
+    // v3：问答台的 7 张表（只建表，不删列、不动老数据；CREATE ... IF NOT EXISTS 可重入）
+    d.exec(QA_DDL)
+  } catch (e) {
+    console.error('[db] QA 建表失败（继续）：', e?.message || e)
+  }
+
   try {
     const cols = d.prepare('PRAGMA table_info(students)').all().map((c) => String(c.name))
     if (!cols.includes('is_demo')) {

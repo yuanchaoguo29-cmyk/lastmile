@@ -8,7 +8,7 @@
  * ==========================================================================*/
 
 /** 全量语言（api.md §1），翻译只做前面几个精的 */
-export const LANGS = ['zh', 'en', 'ru', 'vi', 'th', 'id', 'my', 'fr']
+export const LANGS = ['zh', 'en']
 /** 当前真正做精的目标语言 */
 export const TARGET_LANGS = ['en', 'ru', 'vi', 'th', 'id']
 

@@ -253,7 +253,7 @@ export default function CounselorApp({ id }) {
     setLocked(true)
   }
 
-  /* 设置面板里的「锁定工作台」：收起面板再回门口 */
+  /* 设置面板/我的账号里的「退出登录」：收起面板再回门口 */
   function lockConsole() {
     setSettingsOpen(false)
     setLockMsg('')
@@ -329,15 +329,28 @@ export default function CounselorApp({ id }) {
     <div className="lm-root lm-counselor">
       <header className="lm-counselor-top">
         <div className="lm-counselor-top-in">
-          <a className="lm-counselor-brand" href="#/c">
-            <span className="lm-counselor-brand-mark" aria-hidden="true">
-              ✓
-            </span>
-            <span className="lm-counselor-brand-text">
-              <span className="lm-counselor-brand-name">最后一公里 · LastMile</span>
-              <span className="lm-counselor-brand-sub">COUNSELOR CONSOLE</span>
-            </span>
-          </a>
+          <div className="lm-counselor-top-left">
+            <a className="lm-counselor-brand" href="#/c">
+              <span className="lm-counselor-brand-mark" aria-hidden="true">
+                ✓
+              </span>
+              <span className="lm-counselor-brand-text">
+                <span className="lm-counselor-brand-name">最后一公里 · LastMile</span>
+                <span className="lm-counselor-brand-sub">COUNSELOR CONSOLE</span>
+              </span>
+            </a>
+
+            {/* 顶栏小入口：进问答台。不做成大按钮，和右边那排控件同一个语汇 */}
+            <button
+              type="button"
+              className="lm-counselor-quicklink"
+              onClick={() => {
+                location.hash = '#/c/ask'
+              }}
+            >
+              SWUFE30 问答台
+            </button>
+          </div>
 
           <div className="lm-counselor-top-right">
             <span className="lm-counselor-clock" title="本机时间">
@@ -521,12 +534,13 @@ export default function CounselorApp({ id }) {
               <Btn onClick={() => setAccountOpen(false)}>关闭</Btn>
               <Btn
                 variant="primary"
+                aria-label="退出登录"
                 onClick={() => {
                   setAccountOpen(false)
                   lockConsole()
                 }}
               >
-                锁定工作台
+                退出登录
               </Btn>
             </div>
           </div>

@@ -100,9 +100,10 @@ export default function NoticeDetail({
   const title = form.title_zh || (notice && notice.title_zh) || '未命名通知'
 
   function fillLangs(nid) {
-    translateNotice(nid, ['en', 'ru', 'vi'])
-      .then(() => setActionNote('多语言已补齐：英 / 俄 / 越，每一种都有独立小测。'))
-      .catch(() => setActionNote('链接已经能用了；多语言暂时没补齐，可稍后在确认页重试。'))
+    /* 语言只剩 zh / en：正文本身就是中文，这里只补英文（含独立小测） */
+    translateNotice(nid, ['en'])
+      .then(() => setActionNote('英文版已补齐，附独立小测。'))
+      .catch(() => setActionNote('链接已经能用了；英文版暂时没补齐，可稍后在确认页重试。'))
   }
 
   async function publish() {

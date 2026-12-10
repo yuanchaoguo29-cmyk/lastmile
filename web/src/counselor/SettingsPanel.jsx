@@ -648,8 +648,12 @@ export default function SettingsPanel({ open, onClose, onLock }) {
         </div>
 
         <footer className="lm-counselor-set-foot">
-          <Btn onClick={() => onLock && onLock()} className="lm-counselor-set-btn">
-            锁定工作台
+          <Btn
+            onClick={() => onLock && onLock()}
+            className="lm-counselor-set-btn"
+            aria-label="退出登录"
+          >
+            退出登录
           </Btn>
           <Btn variant="primary" onClick={() => onClose && onClose()} className="lm-counselor-set-btn">
             完成

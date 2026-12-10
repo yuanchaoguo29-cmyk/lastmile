@@ -34,6 +34,7 @@ import {
 } from './crypto.js'
 import { parseStudentId } from './student-id.js'
 import { sendMail } from './email.js'
+import { createQaRouter } from './qa/routes.js'
 
 /* 兜底补载 .env：正式启动请用 `node --env-file-if-exists=.env server/index.js`。
    万一启动命令漏了 --env-file，这里补一次，保证 AI 与 COUNSELOR_KEY 不是空的。
@@ -60,9 +61,9 @@ import { sendMail } from './email.js'
 
 const VERSION = '0.1.0'
 // 与 docs/api.md §1 一致：6 种。zh 是母版，不算「目标语言」
-const LANGS = ['zh', 'en', 'ru', 'vi', 'th', 'id']
+const LANGS = ['zh', 'en']
 const TARGET_LANGS = LANGS.filter((l) => l !== 'zh')
-const DEFAULT_LANGS = ['en', 'ru', 'vi']
+const DEFAULT_LANGS = ['en']
 
 /* =========================================================================
    小工具
@@ -2678,6 +2679,11 @@ export function createApiRouter() {
       res.json({ allowed: false, refusal })
     })
   )
+
+  /* ---------------- SWUFE30 问答台（实现全在 server/qa/**，这里只做挂载） ---------------- */
+  /* 鉴权复用本文件的 requireCounselor：x-counselor-user + x-counselor-key，同一套限速与登录态。
+     学生接口（/ask、/tasks、/tasks/progress）在 qa/routes.js 里公开。 */
+  r.use('/qa', createQaRouter({ requireCounselor }))
 
   /* ---------------- 未匹配的 /api 路径 ---------------- */
 

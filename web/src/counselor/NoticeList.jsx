@@ -314,9 +314,6 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
         <div className="lm-counselor-compose-head">
           <Eyebrow>PASTE · PARSE · PUBLISH</Eyebrow>
           <h2 className="lm-counselor-h2">粘一条中文通知，剩下交给它</h2>
-          <p className="lm-counselor-lead">
-            抽要素 → 你核一遍 → 自动出小测和多语言 → 一个链接发群里，谁确认了自动记账。
-          </p>
         </div>
 
         <textarea
