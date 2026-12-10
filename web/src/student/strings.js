@@ -49,7 +49,10 @@ const EXTRAS = {
     officialContacts: 'Contacts',
     legendNotice: 'Notice',
     legendQuiz: 'Answer',
-    legendAction: 'Confirm'
+    legendAction: 'Confirm',
+    attachmentsTitle: 'Attachments',
+    openFile: 'Open',
+    downloadFile: 'Download'
   },
   zh: {
     retry: '重试',
@@ -94,7 +97,10 @@ const EXTRAS = {
     officialContacts: '联系电话',
     legendNotice: '通知',
     legendQuiz: '答题',
-    legendAction: '确认'
+    legendAction: '确认',
+    attachmentsTitle: '通知附件',
+    openFile: '打开',
+    downloadFile: '下载'
   }
 }
 

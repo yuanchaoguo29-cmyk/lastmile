@@ -18,7 +18,7 @@ import {
 } from '../lib/api.js'
 import { makeTr } from './strings.js'
 import { deadlineLabel, describeError, readEntry, scrollBehavior, withTimeout } from './format.js'
-import { ConfirmCard, DeadlineCard, DoCard, QuizCard, WhatCard, normalizeActions } from './cards.jsx'
+import { AttachmentsCard, ConfirmCard, DeadlineCard, DoCard, QuizCard, WhatCard, normalizeActions } from './cards.jsx'
 import { CrashBoundary, DoneScreen, ErrorScreen, IdGate, LoadingScreen } from './states.jsx'
 import { Legend, OfficialBlock, OriginalFold, Progress } from './parts.jsx'
 
@@ -479,6 +479,8 @@ function StudentInner({ id, sub }) {
         <DoCard actions={actions} tr={tr} />
 
         <DeadlineCard notice={notice} tr={tr} lang={uiLang} />
+
+        <AttachmentsCard attachments={notice.attachments} tr={tr} />
 
         {kind ? (
           <OfficialBlock links={notice.official_links} contacts={notice.contacts} tr={tr} />

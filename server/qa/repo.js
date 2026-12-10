@@ -8,6 +8,8 @@
  */
 
 import { getDb, nowIso, uid } from '../db.js'
+import { removeUpload } from '../uploads.js'
+import { scoreEntryFuzzy } from './search.js'
 
 /* ---------- prepared statement 缓存 ---------- */
 
@@ -61,7 +63,23 @@ export function cleanSourceLabel(value) {
   return s || null
 }
 
-/** kb_entry 行 → 应用对象（tags 解析成数组，链接重新过一遍协议校验） */
+export function cleanImages(raw) {
+  const list = Array.isArray(raw) ? raw : parseJson(raw, [])
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((img) => img && typeof img === 'object' && typeof img.url === 'string' && img.url.startsWith('/api/files/'))
+    .map((img) => ({
+      id: String(img.id || ''),
+      filename: String(img.filename || 'image'),
+      url: String(img.url),
+      mime: String(img.mime || ''),
+      bytes: Number(img.bytes) || 0,
+      storage_key: img.storage_key ? String(img.storage_key) : ''
+    }))
+    .slice(0, 12)
+}
+
+/** kb_entry 行 → 应用对象（tags/images 解析成数组，链接重新过一遍协议校验） */
 export function mapKb(row) {
   if (!row) return null
   const e = { ...row }
@@ -69,6 +87,7 @@ export function mapKb(row) {
   if (!Array.isArray(e.tags)) e.tags = []
   e.source_url = safeSourceUrl(e.source_url)
   e.source_label = cleanSourceLabel(e.source_label)
+  e.images = cleanImages(e.images)
   return e
 }
 
@@ -85,19 +104,24 @@ function listKbAll() {
 function listKb({ q: keyword = '', limit = 200 } = {}) {
   const kw = String(keyword ?? '').trim()
   const lim = Math.min(Math.max(Number(limit) || 200, 1), 500)
-  let rows
-  let total
   if (kw) {
-    const like = `%${kw}%`
-    const where =
-      'WHERE title_zh LIKE ? OR title_en LIKE ? OR body_zh LIKE ? OR body_en LIKE ? OR tags LIKE ?'
-    const args = [like, like, like, like, like]
-    rows = q(`SELECT * FROM kb_entry ${where} ORDER BY updated_at DESC, id LIMIT ?`).all(...args, lim)
-    total = Number(q(`SELECT COUNT(*) AS c FROM kb_entry ${where}`).get(...args)?.c || 0)
-  } else {
-    rows = q('SELECT * FROM kb_entry ORDER BY updated_at DESC, id LIMIT ?').all(lim)
-    total = Number(q('SELECT COUNT(*) AS c FROM kb_entry').get()?.c || 0)
+    const all = listKbAll()
+    const kwLow = kw.toLowerCase()
+    const scored = []
+    for (const entry of all) {
+      const text = [entry.title_zh, entry.title_en, entry.body_zh, entry.body_en, ...(entry.tags || [])]
+        .join(' ')
+        .toLowerCase()
+      const hasSub = text.includes(kwLow)
+      const fuzzy = scoreEntryFuzzy(kw, entry)
+      const score = (hasSub ? 30 : 0) + fuzzy
+      if (hasSub || fuzzy >= 4) scored.push({ entry, score })
+    }
+    scored.sort((a, b) => b.score - a.score)
+    return { entries: scored.slice(0, lim).map((x) => x.entry), total: scored.length }
   }
+  const rows = q('SELECT * FROM kb_entry ORDER BY updated_at DESC, id LIMIT ?').all(lim)
+  const total = Number(q('SELECT COUNT(*) AS c FROM kb_entry').get()?.c || 0)
   return { entries: rows.map(mapKb), total }
 }
 
@@ -110,8 +134,8 @@ function createKb(input = {}) {
   const id = String(input.id || uid('kb'))
   q(
     `INSERT INTO kb_entry
-       (id, title_zh, title_en, body_zh, body_en, tags, source_url, source_label, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`
+       (id, title_zh, title_en, body_zh, body_en, tags, source_url, source_label, images, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     nn(input.title_zh ?? ''),
@@ -121,6 +145,7 @@ function createKb(input = {}) {
     JSON.stringify(Array.isArray(input.tags) ? input.tags : parseJson(input.tags, [])),
     safeSourceUrl(input.source_url),
     cleanSourceLabel(input.source_label),
+    JSON.stringify(cleanImages(input.images)),
     now,
     now
   )
@@ -141,12 +166,16 @@ function updateKb(id, patch = {}) {
         : JSON.stringify(cur.tags || []),
     source_url: patch.source_url !== undefined ? safeSourceUrl(patch.source_url) : cur.source_url,
     source_label:
-      patch.source_label !== undefined ? cleanSourceLabel(patch.source_label) : cur.source_label
+      patch.source_label !== undefined ? cleanSourceLabel(patch.source_label) : cur.source_label,
+    images:
+      patch.images !== undefined
+        ? JSON.stringify(cleanImages(patch.images))
+        : JSON.stringify(cur.images || [])
   }
   q(
     `UPDATE kb_entry
         SET title_zh = ?, title_en = ?, body_zh = ?, body_en = ?, tags = ?,
-            source_url = ?, source_label = ?, updated_at = ?
+            source_url = ?, source_label = ?, images = ?, updated_at = ?
       WHERE id = ?`
   ).run(
     next.title_zh,
@@ -156,6 +185,7 @@ function updateKb(id, patch = {}) {
     next.tags,
     next.source_url,
     next.source_label,
+    next.images,
     nowIso(),
     String(id)
   )
@@ -163,8 +193,16 @@ function updateKb(id, patch = {}) {
 }
 
 function deleteKb(id) {
+  const cur = getKb(id)
+  if (!cur) return false
   const r = q('DELETE FROM kb_entry WHERE id = ?').run(String(id))
-  return Number(r.changes || 0) > 0
+  if (Number(r.changes || 0) > 0) {
+    for (const img of cur.images || []) {
+      if (img?.storage_key) removeUpload(img.storage_key)
+    }
+    return true
+  }
+  return false
 }
 
 /** 种子专用：同 id 已存在就跳过（幂等，不覆盖辅导员改过的内容） */
@@ -187,8 +225,8 @@ function getDoc(id) {
 function createDoc(input = {}) {
   const id = String(input.id || uid('doc'))
   q(
-    `INSERT INTO doc (id, filename, mime, bytes, status, text_len, uploaded_at)
-     VALUES (?,?,?,?,?,?,?)`
+    `INSERT INTO doc (id, filename, mime, bytes, status, text_len, storage_key, uploaded_at)
+     VALUES (?,?,?,?,?,?,?,?)`
   ).run(
     id,
     nn(input.filename ?? ''),
@@ -196,6 +234,7 @@ function createDoc(input = {}) {
     Number(input.bytes) || 0,
     String(input.status || 'ready'),
     Number(input.text_len) || 0,
+    nn(input.storage_key ?? null),
     input.uploaded_at || nowIso()
   )
   return getDoc(id)
@@ -203,10 +242,11 @@ function createDoc(input = {}) {
 
 function deleteDoc(id) {
   const docId = String(id)
-  const existed = Boolean(getDoc(docId))
-  if (!existed) return false
+  const doc = getDoc(docId)
+  if (!doc) return false
   q('DELETE FROM doc_chunk WHERE doc_id = ?').run(docId) // 级联：先删分块
   q('DELETE FROM doc WHERE id = ?').run(docId)
+  if (doc.storage_key) removeUpload(doc.storage_key)
   return true
 }
 
@@ -242,6 +282,30 @@ function searchChunks(terms = [], limit = 400) {
   return plainAll(
     q(
       `SELECT c.id AS chunk_id, c.doc_id, c.idx, c.text, d.filename
+         FROM doc_chunk c JOIN doc d ON d.id = c.doc_id
+        WHERE d.status = 'ready' AND (${where})
+        ORDER BY c.doc_id, c.idx
+        LIMIT ?`
+    ).all(...args, lim)
+  )
+}
+
+/** 模糊候选集：支持单字、前缀与文件名匹配，并带出 storage_key */
+function searchChunksFuzzy(terms = [], limit = 600) {
+  const list = [...new Set((terms || []).map((t) => String(t ?? '').trim()).filter((t) => t.length >= 1))].slice(
+    0,
+    28
+  )
+  if (!list.length) return []
+  const where = list.map(() => '(c.text LIKE ? OR d.filename LIKE ?)').join(' OR ')
+  const args = []
+  for (const t of list) {
+    args.push(`%${t}%`, `%${t}%`)
+  }
+  const lim = Math.min(Math.max(Number(limit) || 600, 1), 2000)
+  return plainAll(
+    q(
+      `SELECT c.id AS chunk_id, c.doc_id, c.idx, c.text, d.filename, d.storage_key
          FROM doc_chunk c JOIN doc d ON d.id = c.doc_id
         WHERE d.status = 'ready' AND (${where})
         ORDER BY c.doc_id, c.idx
@@ -424,6 +488,7 @@ export const repo = {
   insertChunks,
   listChunks,
   searchChunks,
+  searchChunksFuzzy,
   // unresolved
   bumpUnresolved,
   getUnresolved,

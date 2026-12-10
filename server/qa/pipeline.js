@@ -86,7 +86,7 @@ export function answer(question, lang = 'zh') {
   if (!q) {
     return {
       ok: true,
-      answer: { lang: L, text: NOTE.empty[L], source: 'none', refs: [] },
+      answer: { lang: L, text: NOTE.empty[L], source: 'none', refs: [], results: [] },
       unresolved: false
     }
   }
@@ -97,15 +97,15 @@ export function answer(question, lang = 'zh') {
     repo.bumpUnresolved(q, L)
     return {
       ok: true,
-      answer: { lang: L, text: NOTE.private[L], source: 'none', refs: [] },
+      answer: { lang: L, text: NOTE.private[L], source: 'none', refs: [], results: [] },
       unresolved: true
     }
   }
 
   // ---- 1. 红线 ----
   const entries = repo.listKbAll()
-  const kbHit = findKbHit(q, entries)
-  const verdict = guard.check({ question: q, lang: L, hasVettedAnswer: Boolean(kbHit) })
+  const solidKbHit = findKbHit(q, entries)
+  const verdict = guard.check({ question: q, lang: L, hasVettedAnswer: Boolean(solidKbHit) })
 
   if (verdict.blocked) {
     repo.addQaLog(q, L, 'none')
@@ -117,6 +117,7 @@ export function answer(question, lang = 'zh') {
         text: verdict.text,
         source: 'none',
         refs: [],
+        results: [],
         guard: verdict.reason_code,
         refusal: verdict.refusal
       },
@@ -126,56 +127,97 @@ export function answer(question, lang = 'zh') {
     }
   }
 
-  // ---- 2. 知识库 ----
-  if (kbHit) {
-    const entry = kbHit.entry
+  // ---- 2. 资料库统一模糊检索（手动条目 + 上传文档切块，同时返回复数个结果） ----
+  const kbMatches = search.searchKbFuzzy(entries, q, { minScore: 4, limit: 8 })
+  const chunkMatches = rag.retrieveFuzzy(q, { limit: 8 })
+
+  const results = []
+  for (const hit of kbMatches) {
+    const entry = hit.entry
     const body = pick(entry, 'body', L)
     const title = pick(entry, 'title', L)
-    /* 官网原文：条目没配链接就是 null（前端只在有 url 时才渲染链接） */
+    const altTitle = L === 'en' ? asText(entry.title_zh) : asText(entry.title_en)
+    const altBody = L === 'en' ? asText(entry.body_zh) : asText(entry.body_en)
     const url = safeSourceUrl(entry.source_url)
     const urlLabel = url ? asText(entry.source_label) || '学校官网' : null
-    repo.addQaLog(q, L, 'kb')
+    const images = Array.isArray(entry.images)
+      ? entry.images.map((img) => ({
+          id: asText(img.id),
+          filename: asText(img.filename),
+          url: asText(img.url),
+          mime: asText(img.mime),
+          bytes: Number(img.bytes) || 0
+        }))
+      : []
+
+    results.push({
+      id: entry.id,
+      kind: 'entry',
+      title,
+      title_alt: altTitle && altTitle !== title ? altTitle : '',
+      excerpt: excerpt(body || title),
+      text: body || title,
+      text_alt: altBody && altBody !== body ? altBody : '',
+      url,
+      url_label: urlLabel,
+      doc_id: null,
+      filename: null,
+      images,
+      score: hit.score + (solidKbHit && solidKbHit.entry.id === entry.id ? 20 : 0)
+    })
+  }
+
+  for (const c of chunkMatches) {
+    const hasFile = Boolean(c.storage_key)
+    results.push({
+      id: c.chunk_id,
+      kind: 'doc',
+      title: `${c.filename}${Number.isFinite(c.idx) ? ` #${Number(c.idx) + 1}` : ''}`,
+      title_alt: '',
+      excerpt: excerpt(c.text),
+      text: asText(c.text).trim(),
+      text_alt: '',
+      url: hasFile ? `/api/qa/documents/${encodeURIComponent(c.doc_id)}/file` : null,
+      url_label: hasFile ? '打开原文件' : null,
+      doc_id: c.doc_id,
+      filename: c.filename,
+      images: [],
+      score: c.score
+    })
+  }
+
+  results.sort((a, b) => b.score - a.score || (a.kind === 'entry' ? -1 : 1))
+  const topResults = results.slice(0, 10)
+
+  if (topResults.length) {
+    const top = topResults[0]
+    const source = top.kind === 'entry' ? 'kb' : 'doc'
+    repo.addQaLog(q, L, source)
     return {
       ok: true,
       answer: {
         lang: L,
-        text: body || title,
-        source: 'kb',
-        refs: [{ title, excerpt: excerpt(body || title), url, url_label: urlLabel }]
+        text: top.text,
+        source,
+        refs: topResults.slice(0, 5).map((r) => ({
+          title: r.title,
+          excerpt: r.excerpt,
+          url: r.url,
+          url_label: r.url_label
+        })),
+        results: topResults
       },
       unresolved: false,
-      topScore: kbHit.score
+      topScore: top.score
     }
   }
 
-  // ---- 3. 文档片段 ----
-  const chunks = rag.retrieve(q, { limit: 3 })
-  if (chunks.length) {
-    const first = chunks[0]
-    repo.addQaLog(q, L, 'doc')
-    return {
-      ok: true,
-      answer: {
-        lang: L,
-        text: asText(first.text).trim(),
-        source: 'doc',
-        refs: chunks.map((c) => ({
-          title: `${c.filename}${Number.isFinite(c.idx) ? ` #${Number(c.idx) + 1}` : ''}`,
-          excerpt: excerpt(c.text),
-          url: null,
-          url_label: null
-        }))
-      },
-      unresolved: false
-    }
-  }
-
-  // ---- 4. 未收录 ----
+  // ---- 3. 未收录 ----
   repo.addQaLog(q, L, 'none')
   const row = repo.bumpUnresolved(q, L)
   return {
     ok: true,
-    answer: { lang: L, text: NOTE.unknown[L], source: 'none', refs: [] },
+    answer: { lang: L, text: NOTE.unknown[L], source: 'none', refs: [], results: [] },
     unresolved: true,
     unresolved_count: Number(row?.count || 1)
   }

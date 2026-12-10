@@ -1,8 +1,8 @@
 /* 确认 tab：AI 抽出来的每个字段都能改，每个字段下面都挂着原文片段（↵）。
    这是「AI 不是黑箱」的视觉：老师说得出这句话是从通知里哪一段来的。 */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { getRoster } from '../lib/api.js'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { getRoster, uploadNoticeAttachment } from '../lib/api.js'
 import {
   KIND_LABEL,
   LANG_LABEL,
@@ -263,9 +263,109 @@ function LinksEditor({ items, onChange }) {
   )
 }
 
+function fmtBytes(n) {
+  const v = Number(n) || 0
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+
+/* 通知附件编辑器：支持多文件上传与删除；使用 label + 视觉隐藏 input（不设 accept）以兼容 iOS 文件选取 */
+export function AttachmentsEditor({ items, onChange, disabled, compact = false }) {
+  const inputId = useId()
+  const list = Array.isArray(items) ? items : []
+  const [up, setUp] = useState(null)
+  const [err, setErr] = useState('')
+
+  async function onPick(e) {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length) return
+    setErr('')
+    let next = list.slice()
+    for (const file of files) {
+      setUp({ name: file.name, pct: 0 })
+      try {
+        const res = await uploadNoticeAttachment(file, (pct) => setUp({ name: file.name, pct }))
+        if (res && res.attachment) {
+          next = next.concat([res.attachment])
+          onChange(next)
+        }
+      } catch (e2) {
+        setErr(errText(e2))
+        break
+      }
+    }
+    setUp(null)
+  }
+
+  function remove(idx) {
+    onChange(list.filter((_, i) => i !== idx))
+  }
+
+  return (
+    <div className={`lm-counselor-atts${compact ? ' is-compact' : ''}`}>
+      <div className="lm-counselor-atts-bar">
+        <label
+          htmlFor={inputId}
+          className={`lm-counselor-btn is-sm${disabled || up ? ' is-disabled' : ''}`}
+        >
+          {up ? `上传中 ${up.pct}%…` : '+ 上传同步文件'}
+        </label>
+        <input
+          id={inputId}
+          type="file"
+          multiple
+          className="lm-counselor-srfile"
+          disabled={Boolean(disabled || up)}
+          onChange={onPick}
+        />
+        <span className="lm-counselor-field-hint is-inline">
+          支持 PDF / Word / Excel / PPT / 图片 / ZIP（≤25MB），学生端可直接打开；iPhone 请点「选取文件」→「浏览」
+        </span>
+      </div>
+
+      {err ? <div className="lm-counselor-atts-err">{err}</div> : null}
+
+      {list.length > 0 ? (
+        <ul className="lm-counselor-atts-list">
+          {list.map((att, i) => (
+            <li className="lm-counselor-att" key={att.id || `${att.filename}-${i}`}>
+              <a
+                className="lm-counselor-att-name"
+                href={att.url}
+                target="_blank"
+                rel="noreferrer"
+                title={att.filename}
+              >
+                {att.filename || '附件'}
+              </a>
+              <span className="lm-counselor-mono is-dim lm-counselor-att-size">
+                {att.bytes ? fmtBytes(att.bytes) : ''}
+              </span>
+              <button
+                type="button"
+                className="lm-counselor-iconbtn is-mini is-danger"
+                title="移除这个附件"
+                aria-label={`移除附件 ${att.filename || ''}`}
+                disabled={Boolean(disabled)}
+                onClick={() => remove(i)}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
 export default function ConfirmTab({
   form,
   onChange,
+  attachments,
+  onAttachmentsChange,
   status,
   quiz,
   translations,
@@ -456,6 +556,14 @@ export default function ConfirmTab({
           <Field tag="OFFICIAL LINKS" label="官方链接" span={spanText(spans.official_links)}>
             <LinksEditor items={form.official_links} onChange={(v) => set({ official_links: v })} />
           </Field>
+
+          <Field tag="ATTACHMENTS" label="同步发布的文件（学生端可打开）" hideSpan>
+            <AttachmentsEditor
+              items={attachments}
+              onChange={onAttachmentsChange}
+              disabled={Boolean(busy)}
+            />
+          </Field>
         </div>
 
         <aside className="lm-counselor-side">
@@ -596,16 +704,31 @@ export default function ConfirmTab({
   )
 }
 
-/* 发布之后主区域换成的样子：链接 + 二维码 + 群发文案 */
-export function PublishedPanel({ form, noticeId, rawLink, qrDataUrl }) {
+/* 发布之后主区域换成的样子：链接 + 二维码 + 群发文案 + 附件管理 */
+export function PublishedPanel({ form, noticeId, rawLink, qrDataUrl, attachments, onUpdateAttachments }) {
   const link = rawLink
   const msg = groupMessage(form, link)
 
   /* 一键发邮件：默认收件人 = 这份通知的目标学生；mode='all' 时是空数组，
      弹窗会把"有邮箱的人"全选上（一份发给全员的名单，默认就是全体）。 */
   const [mailOpen, setMailOpen] = useState(false)
+  const [attBusy, setAttBusy] = useState(false)
+  const [attErr, setAttErr] = useState('')
   const target = useMemo(() => readTarget(form), [form])
   const targetIds = useMemo(() => (target.mode === 'all' ? [] : target.ids), [target])
+
+  async function handleAttachmentsChange(next) {
+    if (!onUpdateAttachments) return
+    setAttBusy(true)
+    setAttErr('')
+    try {
+      await onUpdateAttachments(next)
+    } catch (e) {
+      setAttErr(errText(e))
+    } finally {
+      setAttBusy(false)
+    }
+  }
 
   return (
     <div className="lm-counselor-pub">
@@ -650,6 +773,21 @@ export function PublishedPanel({ form, noticeId, rawLink, qrDataUrl }) {
             </div>
             <textarea className="lm-counselor-msgbox" readOnly rows={10} value={msg} />
           </div>
+
+          {onUpdateAttachments ? (
+            <div className="lm-counselor-msgwrap">
+              <div className="lm-counselor-msgwrap-head">
+                <Eyebrow>ATTACHMENTS · 通知附件（学生端实时同步）</Eyebrow>
+              </div>
+              <AttachmentsEditor
+                items={attachments}
+                onChange={handleAttachmentsChange}
+                disabled={attBusy}
+                compact
+              />
+              {attErr ? <div className="lm-counselor-atts-err">{attErr}</div> : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="lm-counselor-pub-right">

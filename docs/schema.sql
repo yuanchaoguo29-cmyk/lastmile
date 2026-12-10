@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS notices (
   structured     TEXT NOT NULL,                  -- JSON: StructuredNotice
   quiz           TEXT,                           -- JSON: Quiz（含 answer_index，只在服务端）
   translations   TEXT,                           -- JSON: { lang: Translation }
-  risk_flags     TEXT                            -- JSON array
+  risk_flags     TEXT,                           -- JSON array
+  attachments    TEXT                            -- JSON array: 通知附件列表
 );
 
 CREATE TABLE IF NOT EXISTS students (
@@ -127,11 +128,12 @@ CREATE TABLE IF NOT EXISTS kb_entry (
   tags         TEXT,
   source_url   TEXT,
   source_label TEXT,
+  images       TEXT,                           -- JSON array: 条目配图 [{id,filename,url,mime,bytes}]
   created_at   TEXT,
   updated_at   TEXT
 );
 
--- 上传的文档：只存元数据，正文在 doc_chunk（status=ready 才参与检索）
+-- 上传的文档：只存元数据与原文件存储键，正文在 doc_chunk（status=ready 才参与检索）
 CREATE TABLE IF NOT EXISTS doc (
   id          TEXT PRIMARY KEY,
   filename    TEXT,
@@ -139,6 +141,7 @@ CREATE TABLE IF NOT EXISTS doc (
   bytes       INTEGER,
   status      TEXT,
   text_len    INTEGER,
+  storage_key TEXT,
   uploaded_at TEXT
 );
 

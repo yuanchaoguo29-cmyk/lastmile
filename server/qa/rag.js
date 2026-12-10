@@ -72,3 +72,81 @@ export function retrieve(query, { limit = 3 } = {}) {
   }
   return out
 }
+
+/**
+ * 模糊检索分块：支持短查询、跳字、英文拼写容错与文件名匹配，一次返回复数个相关片段。
+ */
+export function retrieveFuzzy(query, { limit = 8 } = {}) {
+  const qn = search.norm(query)
+  if (!qn) return []
+
+  const qBi = [...new Set(search.bigrams(query))]
+  const qTokens = [...new Set(search.tokenize(query))]
+  const qChars = search.cjkChars(query)
+  // 英文词取前 3 个字符作 LIKE 候选，以便后续做编辑距离模糊匹配
+  const tokPrefixes = qTokens.filter((t) => t.length >= 4).map((t) => t.slice(0, 3))
+
+  const terms = [...new Set([qn, ...qBi, ...qTokens, ...tokPrefixes, ...qChars.slice(0, 8)])].filter(
+    (t) => t.length >= 1
+  )
+  if (!terms.length) return []
+
+  const candidates = repo.searchChunksFuzzy(terms, 600)
+  const scored = []
+  for (const row of candidates) {
+    const content = String(row.text ?? '')
+    const cn = search.norm(content)
+    const fn = search.norm(row.filename || '')
+
+    const whole = qn.length >= 2 && cn.includes(qn)
+    const filenameHit = qn.length >= 2 && fn.includes(qn)
+    const biHits = qBi.filter((b) => cn.includes(b) || fn.includes(b))
+    const charHits = qChars.filter((c) => content.includes(c) || String(row.filename || '').includes(c))
+
+    let tokScore = 0
+    let tokExact = 0
+    if (qTokens.length) {
+      const chunkToks = [...new Set(search.tokenize(`${row.filename || ''} ${content}`))]
+      for (const qt of qTokens) {
+        const m = search.fuzzyTokenMatch(qt, chunkToks)
+        if (m >= 3) tokExact += 1
+        tokScore += m
+      }
+    }
+
+    const charRatio = qChars.length ? charHits.length / qChars.length : 0
+    const score =
+      (whole ? 60 : 0) +
+      (filenameHit ? 14 : 0) +
+      biHits.length * 4 +
+      tokScore * 2 +
+      (charRatio >= 0.5 ? charHits.length * 1.5 : 0)
+
+    const ok =
+      whole ||
+      filenameHit ||
+      biHits.length >= 1 ||
+      tokExact >= 1 ||
+      tokScore >= 2 ||
+      (qChars.length === 1 && charHits.length === 1) ||
+      (qChars.length >= 2 && charRatio >= 0.6)
+
+    if (!ok || score < 3) continue
+    scored.push({ ...row, score })
+  }
+
+  scored.sort(
+    (a, b) => b.score - a.score || String(a.doc_id).localeCompare(String(b.doc_id)) || a.idx - b.idx
+  )
+
+  const perDoc = new Map()
+  const out = []
+  for (const row of scored) {
+    const used = perDoc.get(row.doc_id) || 0
+    if (used >= 3) continue
+    perDoc.set(row.doc_id, used + 1)
+    out.push(row)
+    if (out.length >= limit) break
+  }
+  return out
+}

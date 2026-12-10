@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS kb_entry (
   tags         TEXT,                                -- JSON 数组（别名 + 关键词）
   source_url   TEXT,                                -- 官网原文链接，只接受 http(s)
   source_label TEXT,                                -- 链接文案，如「学校官网」
+  images       TEXT,                                -- JSON 数组：配图
   created_at   TEXT,
   updated_at   TEXT
 );
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS doc (
   bytes       INTEGER,
   status      TEXT,                                 -- ready | failed
   text_len    INTEGER,
+  storage_key TEXT,                                 -- 原文件在 data/uploads/ 下的相对路径
   uploaded_at TEXT
 );
 

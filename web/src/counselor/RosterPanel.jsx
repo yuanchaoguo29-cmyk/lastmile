@@ -1129,13 +1129,13 @@ export default function RosterPanel({ open, onClose }) {
             <input
               className="lm-roster-file"
               type="file"
-              accept=".csv,.txt,text/csv"
               disabled={busyAny}
               onChange={onPickFile}
             />
             <p className="lm-roster-hint">
               支持 UTF-8 和 GBK（Windows 导出的 CSV 多半是 GBK）；表头中文英文都认，
               包括「国籍 / nationality」「邮箱 / email」「学历 / degree」「年级 / grade」。
+              iPhone / iPad 请点「选取文件」→「浏览」从「文件」App 选择（已放开后缀限制防止 iOS 变灰）。
             </p>
 
             <div className="lm-roster-paste">

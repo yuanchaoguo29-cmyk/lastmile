@@ -30,9 +30,87 @@ const EXAMPLES = [
 ]
 
 const SOURCES = {
-  kb: { zh: '知识库', en: 'Knowledge base', cls: 'kb' },
-  doc: { zh: '资料库', en: 'Documents', cls: 'doc' },
+  kb: { zh: '资料库 · 条目', en: 'Library · Entry', cls: 'kb' },
+  doc: { zh: '资料库 · 文档', en: 'Library · File', cls: 'doc' },
   none: { zh: '未收录', en: 'Not covered', cls: 'none' }
+}
+
+function fmtBytesAsk(n) {
+  const v = Number(n) || 0
+  if (!v) return ''
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+
+function ResultCard({ item }) {
+  const [expanded, setExpanded] = useState(false)
+  const body = String(item.text || '').trim()
+  const isLong = body.length > 260
+  const shown = isLong && !expanded ? `${body.slice(0, 260)}…` : body
+  const isDoc = item.kind === 'doc'
+  const imgs = Array.isArray(item.images) ? item.images.filter((x) => x && x.url) : []
+
+  return (
+    <li className="lm-ask__resitem">
+      <div className="lm-ask__reshead">
+        <span className={`lm-ask__restag ${isDoc ? 'is-doc' : 'is-entry'}`}>
+          {isDoc ? '原文件片段 / File' : '资料条目 / Entry'}
+        </span>
+        {item.title ? <span className="lm-ask__restitle">{item.title}</span> : null}
+      </div>
+      {item.title_alt ? <p className="lm-ask__resalt">{item.title_alt}</p> : null}
+      {shown ? <p className="lm-ask__restext">{shown}</p> : null}
+      {isLong ? (
+        <button
+          type="button"
+          className="lm-ask__more"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? '收起 / Less' : '展开全文 / Read more'}
+        </button>
+      ) : null}
+      {imgs.length ? (
+        <div className="lm-ask__resimgs">
+          {imgs.map((img, idx) => (
+            <a
+              key={img.id || `${img.url}-${idx}`}
+              className="lm-ask__resimg"
+              href={img.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={img.filename || '图片'}
+            >
+              <img src={img.url} alt={img.filename || 'Illustration'} />
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {item.url ? (
+        <div className="lm-ask__reslinks">
+          <a
+            className="lm-ask__ref-link"
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {isDoc ? '打开原文件 / Open file' : '查看官网原文 / Official link'}
+            <span className="lm-ask__ref-link-arrow" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+          {isDoc ? (
+            <a
+              className="lm-ask__ref-link is-dl"
+              href={`${item.url}${item.url.includes('?') ? '&' : '?'}download=1`}
+            >
+              下载 / Save
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  )
 }
 
 const ERRORS = {
@@ -329,6 +407,10 @@ export default function StudentAsk() {
   const [note, setNote] = useState('') // '' | 'sync' | 'save'
   const [open, setOpen] = useState(true)
 
+  const [docs, setDocs] = useState([])
+  const [docsState, setDocsState] = useState('loading') // loading | ready | error
+  const [docsOpen, setDocsOpen] = useState(true)
+
   const inputRef = useRef(null)
   const threadRef = useRef(null)
   const atBottomRef = useRef(true)
@@ -423,13 +505,32 @@ export default function StudentAsk() {
 
         const refs = (Array.isArray(answer.refs) ? answer.refs : [])
           .filter((r) => r && (r.title || r.excerpt))
-          .slice(0, 3)
+          .slice(0, 5)
           .map((r) => ({
             title: String(r.title || ''),
             excerpt: String(r.excerpt || ''),
-            /* 官网原文：只认 http(s)，服务端给的 null 在这里归一成空串 */
-            url: /^https?:\/\//i.test(String(r.url || '')) ? String(r.url) : '',
+            /* 官网原文：只认 http(s) 或站内原文件 /api/qa/documents/... */
+            url:
+              /^https?:\/\//i.test(String(r.url || '')) || String(r.url || '').startsWith('/api/')
+                ? String(r.url)
+                : '',
             url_label: String(r.url_label || '').trim()
+          }))
+
+        const results = (Array.isArray(answer.results) ? answer.results : [])
+          .filter((r) => r && (r.title || r.text))
+          .map((r) => ({
+            id: String(r.id || ''),
+            kind: r.kind === 'doc' ? 'doc' : 'entry',
+            title: String(r.title || ''),
+            title_alt: String(r.title_alt || ''),
+            text: String(r.text || ''),
+            url:
+              /^https?:\/\//i.test(String(r.url || '')) || String(r.url || '').startsWith('/api/')
+                ? String(r.url)
+                : '',
+            url_label: String(r.url_label || '').trim(),
+            images: Array.isArray(r.images) ? r.images : []
           }))
 
         const unresolved = Boolean(data && data.unresolved) || source === 'none'
@@ -438,6 +539,7 @@ export default function StudentAsk() {
           text,
           source,
           refs,
+          results,
           unresolved,
           error: '',
           suggestion: unresolved ? suggestFor(question) : ''
@@ -527,9 +629,24 @@ export default function StudentAsk() {
     }
   }, [sid, flashNote])
 
+  const loadDocs = useCallback(async () => {
+    setDocsState('loading')
+    try {
+      const data = await requestJSON('/api/qa/public/documents')
+      if (!mountedRef.current) return
+      const list = data && Array.isArray(data.documents) ? data.documents : []
+      setDocs(list.filter((d) => d && d.id && d.filename))
+      setDocsState('ready')
+    } catch {
+      if (!mountedRef.current) return
+      setDocsState('error')
+    }
+  }, [])
+
   useEffect(() => {
     loadTasks()
-  }, [loadTasks])
+    loadDocs()
+  }, [loadTasks, loadDocs])
 
   const toggleTask = useCallback(
     async (taskId) => {
@@ -723,36 +840,51 @@ export default function StudentAsk() {
                               {(SOURCES[turn.source] || SOURCES.none).en}
                             </span>
                           </span>
+                          {turn.results && turn.results.length > 1 ? (
+                            <span className="lm-ask__matchcount">
+                              共 {turn.results.length} 条结果 · {turn.results.length} matches
+                            </span>
+                          ) : null}
                         </div>
 
-                        {turn.text ? <p className="lm-ask__answer">{turn.text}</p> : null}
-
-                        {turn.refs && turn.refs.length ? (
-                          <ul className="lm-ask__refs" aria-label="依据 / Sources">
-                            {turn.refs.map((ref, i) => (
-                              <li className="lm-ask__ref" key={String(i)}>
-                                {ref.title ? <span className="lm-ask__ref-title">{ref.title}</span> : null}
-                                {ref.excerpt ? (
-                                  <span className="lm-ask__ref-text">{ref.excerpt}</span>
-                                ) : null}
-                                {ref.url ? (
-                                  <a
-                                    className="lm-ask__ref-link"
-                                    href={ref.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title={ref.url_label || '学校官网'}
-                                  >
-                                    查看官网原文
-                                    <span className="lm-ask__ref-link-arrow" aria-hidden="true">
-                                      ↗
-                                    </span>
-                                  </a>
-                                ) : null}
-                              </li>
+                        {turn.results && turn.results.length ? (
+                          <ul className="lm-ask__results" aria-label="检索结果 / Results">
+                            {turn.results.map((item, idx) => (
+                              <ResultCard key={item.id || String(idx)} item={item} />
                             ))}
                           </ul>
-                        ) : null}
+                        ) : (
+                          <>
+                            {turn.text ? <p className="lm-ask__answer">{turn.text}</p> : null}
+
+                            {turn.refs && turn.refs.length ? (
+                              <ul className="lm-ask__refs" aria-label="依据 / Sources">
+                                {turn.refs.map((ref, i) => (
+                                  <li className="lm-ask__ref" key={String(i)}>
+                                    {ref.title ? <span className="lm-ask__ref-title">{ref.title}</span> : null}
+                                    {ref.excerpt ? (
+                                      <span className="lm-ask__ref-text">{ref.excerpt}</span>
+                                    ) : null}
+                                    {ref.url ? (
+                                      <a
+                                        className="lm-ask__ref-link"
+                                        href={ref.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={ref.url_label || '学校官网'}
+                                      >
+                                        查看官网原文
+                                        <span className="lm-ask__ref-link-arrow" aria-hidden="true">
+                                          ↗
+                                        </span>
+                                      </a>
+                                    ) : null}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </>
+                        )}
 
                         {turn.unresolved ? (
                           <div className="lm-ask__miss">
@@ -781,7 +913,85 @@ export default function StudentAsk() {
           </div>
         </section>
 
-        {/* ---------- 2. 入学待办 ---------- */}
+        {/* ---------- 2. 资料库原文件（全部公开文件） ---------- */}
+        <section className={'lm-ask__tasks lm-ask__docs' + (docsOpen ? ' is-open' : '')}>
+          <h2 className="lm-ask__sr">资料原文件 / Library files</h2>
+          <button
+            type="button"
+            className="lm-ask__tasks-head"
+            aria-expanded={docsOpen}
+            onClick={() => setDocsOpen((v) => !v)}
+          >
+            <span className="lm-ask__tasks-titles">
+              <span className="lm-ask__tasks-zh">资料原文件</span>
+              <span className="lm-ask__tasks-en">Uploaded library files</span>
+            </span>
+            <span className="lm-ask__count">
+              {docsState === 'loading' ? '…' : docs.length ? `${docs.length} 份` : '0'}
+            </span>
+            <IconChevron />
+          </button>
+
+          {docsOpen ? (
+            <div className="lm-ask__tasks-body">
+              {docsState === 'loading' ? (
+                <div className="lm-ask__sk" aria-hidden="true">
+                  <span className="lm-ask__sk-row" />
+                </div>
+              ) : docsState === 'error' ? (
+                <div className="lm-ask__tasks-state">
+                  <p className="lm-ask__tasks-err">资料列表没加载出来。</p>
+                  <button type="button" className="lm-ask__retry" onClick={loadDocs}>
+                    重试<span className="lm-ask__retry-en">Retry</span>
+                  </button>
+                </div>
+              ) : !docs.length ? (
+                <p className="lm-ask__tasks-empty">
+                  老师还没上传原文件。<span className="lm-ask__tasks-empty-en">No files uploaded yet.</span>
+                </p>
+              ) : (
+                <ul className="lm-ask__doclist">
+                  {docs.map((d) => (
+                    <li className="lm-ask__docrow" key={d.id}>
+                      <div className="lm-ask__docmain">
+                        {d.url ? (
+                          <a
+                            className="lm-ask__docname"
+                            href={d.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {d.filename}
+                          </a>
+                        ) : (
+                          <span className="lm-ask__docname">{d.filename}</span>
+                        )}
+                        <span className="lm-ask__docmeta">{fmtBytesAsk(d.bytes)}</span>
+                      </div>
+                      {d.url ? (
+                        <div className="lm-ask__docacts">
+                          <a
+                            className="lm-ask__docbtn"
+                            href={d.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            打开 / Open
+                          </a>
+                          <a className="lm-ask__docbtn is-dl" href={`${d.url}?download=1`}>
+                            下载 / Save
+                          </a>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </section>
+
+        {/* ---------- 3. 入学待办 ---------- */}
         <section className={'lm-ask__tasks' + (open ? ' is-open' : '')}>
           <h2 className="lm-ask__sr">入学待办 / Onboarding checklist</h2>
           <button

@@ -161,6 +161,81 @@ export function DeadlineCard({ notice, tr, lang }) {
   )
 }
 
+function fmtAttBytes(n) {
+  const v = Number(n) || 0
+  if (!v) return ''
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+
+function isImageAtt(a) {
+  const mime = String(a?.mime || '').toLowerCase()
+  const name = String(a?.filename || a?.url || '').toLowerCase()
+  return mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(name)
+}
+
+function downloadUrl(url) {
+  const s = String(url || '')
+  if (!s) return '#'
+  return s + (s.includes('?') ? '&' : '?') + 'download=1'
+}
+
+/* ---------- 附件卡片：通知附带文件（图片可预览，文档可打开/下载） ---------- */
+export function AttachmentsCard({ attachments, tr }) {
+  const list = Array.isArray(attachments) ? attachments.filter((a) => a && a.url) : []
+  if (!list.length) return null
+  return (
+    <section className="lm-student__card lm-student__card--files" aria-labelledby="lm-files-title">
+      <Eyebrow>{tr('attachmentsTitle')}</Eyebrow>
+      <h2 className="lm-student__sr" id="lm-files-title">
+        {tr('attachmentsTitle')}
+      </h2>
+      <ul className="lm-student__files">
+        {list.map((att, i) => {
+          const isImg = isImageAtt(att)
+          const size = fmtAttBytes(att.bytes)
+          return (
+            <li className="lm-student__file" key={att.id || `${att.filename}-${i}`}>
+              {isImg ? (
+                <a className="lm-student__file-thumb" href={att.url} target="_blank" rel="noopener noreferrer">
+                  <img src={att.url} alt={att.filename || 'Attachment'} />
+                </a>
+              ) : null}
+              <div className="lm-student__file-row">
+                <div className="lm-student__file-meta">
+                  <a
+                    className="lm-student__file-name"
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {att.filename || 'File'}
+                  </a>
+                  {size ? <span className="lm-student__file-size">{size}</span> : null}
+                </div>
+                <div className="lm-student__file-acts">
+                  <a
+                    className="lm-student__file-btn"
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {tr('openFile')}
+                  </a>
+                  <a className="lm-student__file-btn is-dl" href={downloadUrl(att.url)}>
+                    {tr('downloadFile')}
+                  </a>
+                </div>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 /* ---------- 卡片 4：一道小测 ---------- */
 export function QuizCard({ quiz, tr, state, onChoose }) {
   const question = String((quiz && quiz.question) || '').trim()

@@ -4,7 +4,7 @@
    本页自有样式全在 styles/qa-desk.css，前缀 lm-qa-*。
    后端按 docs/merge-contract.md 的字段返回；这里每个响应都兜一层空数组 / 空串，缺字段不白屏。 */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   errText,
   fmtDateTime,
@@ -118,6 +118,36 @@ function uploadDoc(file, onProgress) {
   })
 }
 
+function uploadImage(file) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/qa/images')
+    const key = lsGet(KEY_LS)
+    if (key) xhr.setRequestHeader('x-counselor-key', key)
+    const user = encUser(lsGet(USER_LS))
+    if (user) xhr.setRequestHeader('x-counselor-user', user)
+
+    xhr.onload = () => {
+      let data = {}
+      try {
+        data = JSON.parse(xhr.responseText || '{}')
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data)
+        return
+      }
+      const err = new Error(data?.error?.message || `HTTP ${xhr.status}`)
+      err.status = xhr.status
+      err.code = data?.error?.code || ''
+      reject(err)
+    }
+    xhr.onerror = () => reject(new Error('图片上传中断，检查网络或后端是否在运行'))
+    xhr.send(fd)
+  })
+}
+
 /* 一个路径一次请求：path 变了或 reload() 了就重取。
    err 已经翻成人话，auth 为真时页面给一个「回工作站」的出口。 */
 function useGet(path) {
@@ -181,7 +211,8 @@ const EMPTY_FORM = {
   title_en: '',
   body_zh: '',
   body_en: '',
-  source_url: ''
+  source_url: '',
+  images: []
 }
 
 /* 标题 + 正文各至少一种语言，才允许保存 */
@@ -189,6 +220,20 @@ function formReady(f) {
   const title = str(f?.title_zh || f?.title_en).trim()
   const body = str(f?.body_zh || f?.body_en).trim()
   return Boolean(title && body)
+}
+
+function normImages(list) {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((x) => x && typeof x === 'object' && typeof x.url === 'string' && x.url)
+    .map((x) => ({
+      id: str(x.id),
+      filename: str(x.filename) || '图片',
+      url: str(x.url),
+      mime: str(x.mime),
+      bytes: Number(x.bytes) || 0,
+      storage_key: str(x.storage_key)
+    }))
 }
 
 function normEntry(e) {
@@ -201,6 +246,7 @@ function normEntry(e) {
     body_en: str(o.body_en),
     source_url: str(o.source_url),
     source_label: str(o.source_label),
+    images: normImages(o.images),
     updated_at: str(o.updated_at || o.created_at)
   }
 }
@@ -214,6 +260,8 @@ function normDoc(d) {
     bytes: Number(o.bytes) || 0,
     status: str(o.status),
     text_len: Number(o.text_len) || 0,
+    has_file: Boolean(o.has_file),
+    url: str(o.url),
     uploaded_at: str(o.uploaded_at)
   }
 }
@@ -359,9 +407,88 @@ function DocState({ doc }) {
   return <span className={`lm-qa-doctag is-${tone}`}>{label}</span>
 }
 
-/* ---------- Tab 1 · 知识库 ---------- */
+/* 条目配图上传与预览（label + 视觉隐藏 input，兼容 iOS 相册与「文件」App） */
+function ImagesEditor({ images, onChange }) {
+  const inputId = useId()
+  const list = normImages(images)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
 
-function KbPane({ docs }) {
+  async function onPick(e) {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length) return
+    setErr('')
+    setBusy(true)
+    let next = list.slice()
+    try {
+      for (const file of files) {
+        if (!/\.(png|jpe?g|webp|gif)$/i.test(file.name) && !/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
+          throw new Error('只支持 PNG / JPG / WEBP / GIF 图片')
+        }
+        const res = await uploadImage(file)
+        if (res && res.image) {
+          next = next.concat([res.image])
+          onChange(next)
+        }
+      }
+    } catch (e2) {
+      setErr(authErrText(e2))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function remove(idx) {
+    onChange(list.filter((_, i) => i !== idx))
+  }
+
+  return (
+    <div className="lm-qa-field">
+      <div className="lm-qa-imgbar">
+        <span className="lm-qa-label">配图 · PNG/JPG/WEBP/GIF</span>
+        <label htmlFor={inputId} className={`lm-counselor-btn is-sm${busy ? ' is-disabled' : ''}`}>
+          {busy ? '上传中…' : '+ 上传图片'}
+        </label>
+        <input
+          id={inputId}
+          type="file"
+          accept="image/*"
+          multiple
+          className="lm-qa-file"
+          disabled={busy}
+          onChange={onPick}
+        />
+      </div>
+      {err ? <p className="lm-qa-formerr">{err}</p> : null}
+      {list.length ? (
+        <div className="lm-qa-imgs">
+          {list.map((img, i) => (
+            <div className="lm-qa-imgcard" key={img.id || `${img.url}-${i}`}>
+              <a href={img.url} target="_blank" rel="noreferrer" title={img.filename}>
+                <img src={img.url} alt={img.filename} />
+              </a>
+              <button
+                type="button"
+                className="lm-qa-imgdel"
+                title="删掉这张图"
+                aria-label={`删掉图片 ${img.filename}`}
+                onClick={() => remove(i)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* ---------- 统一 Tab 1 · 资料库（手动条目 + 上传原文件 + 入学待办） ---------- */
+
+function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
+  const docInputId = useId()
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
   const [sel, setSel] = useState(null) /* { id, mode:'create'|'edit', form, updated_at } */
@@ -369,6 +496,8 @@ function KbPane({ docs }) {
   const [deleting, setDeleting] = useState(false)
   const [formErr, setFormErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [up, setUp] = useState(null) /* { name, pct } */
+  const [delDocId, setDelDocId] = useState('')
 
   /* 搜索防抖：停下 260ms 再打接口，别每敲一个字查一次 */
   useEffect(() => {
@@ -388,6 +517,13 @@ function KbPane({ docs }) {
   const entries = useMemo(() => listOf(data, 'entries').map(normEntry), [data])
   const total = Number(data?.total) || entries.length
 
+  /* 文档按搜索词在前端同步过滤（模糊包含字符即可） */
+  const filteredDocs = useMemo(() => {
+    const kw = dq.toLowerCase()
+    if (!kw) return docs
+    return docs.filter((d) => String(d.filename || '').toLowerCase().includes(kw))
+  }, [docs, dq])
+
   function openCreate() {
     setSel({ id: '', mode: 'create', form: { ...EMPTY_FORM }, updated_at: '' })
     setFormErr('')
@@ -403,7 +539,8 @@ function KbPane({ docs }) {
         title_en: e.title_en,
         body_zh: e.body_zh,
         body_en: e.body_en,
-        source_url: e.source_url || ''
+        source_url: e.source_url || '',
+        images: normImages(e.images)
       }
     })
     setFormErr('')
@@ -428,7 +565,8 @@ function KbPane({ docs }) {
       body_zh: sel.form.body_zh.trim(),
       body_en: sel.form.body_en.trim(),
       /* 空串 = 清掉链接；非 http(s) 的由服务端再抹一次 */
-      source_url: str(sel.form.source_url).trim()
+      source_url: str(sel.form.source_url).trim(),
+      images: normImages(sel.form.images)
     }
     try {
       const out =
@@ -437,7 +575,6 @@ function KbPane({ docs }) {
           : await req(`/api/qa/kb/${encodeURIComponent(sel.id)}`, { method: 'PATCH', body })
       const saved = normEntry(out && out.entry)
       if (sel.mode === 'create') {
-        /* 新建的那条可能被当前搜索词挡在列表外，清空搜索再刷新 */
         setQ('')
         setDq('')
       }
@@ -450,11 +587,11 @@ function KbPane({ docs }) {
           title_en: saved.title_en || body.title_en,
           body_zh: saved.body_zh || body.body_zh,
           body_en: saved.body_en || body.body_en,
-          /* 服务端可能把非法链接清成空，以返回值为准 */
-          source_url: saved.source_url
+          source_url: saved.source_url,
+          images: normImages(saved.images)
         }
       })
-      setMsg(sel.mode === 'create' ? '已新建，学生下次问就能命中' : '已保存')
+      setMsg(sel.mode === 'create' ? '已新建条目，学生端可立即检索' : '已保存')
       reload()
     } catch (e) {
       setFormErr(authErrText(e))
@@ -465,18 +602,54 @@ function KbPane({ docs }) {
 
   async function del() {
     if (!sel || sel.mode !== 'edit' || deleting) return
-    if (!window.confirm('删掉这条知识库？学生之后问到就答不上了。')) return
+    if (!window.confirm('删掉这条资料条目？学生之后就搜不到了。')) return
     setDeleting(true)
     setFormErr('')
     try {
       await req(`/api/qa/kb/${encodeURIComponent(sel.id)}`, { method: 'DELETE' })
       closeSide()
-      setMsg('已删除')
+      setMsg('已删除条目')
       reload()
     } catch (e) {
       setFormErr(authErrText(e))
     } finally {
       setDeleting(false)
+    }
+  }
+
+  async function onPickDoc(e) {
+    const file = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    if (!/\.(txt|md|pdf|docx)$/i.test(file.name)) {
+      setMsg('只支持 .txt / .md / .pdf / .docx 文档')
+      return
+    }
+    setMsg('')
+    setUp({ name: file.name, pct: 0 })
+    try {
+      await uploadDoc(file, (pct) => setUp({ name: file.name, pct }))
+      setUp(null)
+      setMsg(`已上传并切分 ${file.name}（学生端也可直接查看原文件）`)
+      reloadDocs()
+    } catch (e2) {
+      setUp(null)
+      setMsg(authErrText(e2))
+    }
+  }
+
+  async function onDeleteDoc(d) {
+    if (delDocId) return
+    if (!window.confirm(`删掉「${d.filename}」？原文件和切分片段会一起删掉。`)) return
+    setDelDocId(d.id)
+    try {
+      await req(`/api/qa/documents/${encodeURIComponent(d.id)}`, { method: 'DELETE' })
+      setMsg(`已删除 ${d.filename}`)
+      reloadDocs()
+    } catch (e) {
+      setMsg(authErrText(e))
+    } finally {
+      setDelDocId('')
     }
   }
 
@@ -487,24 +660,52 @@ function KbPane({ docs }) {
           className="lm-counselor-input lm-qa-search"
           type="search"
           value={q}
-          placeholder="搜标题或正文，中文英文都行"
-          aria-label="搜索知识库"
+          placeholder="模糊搜条目标题、正文或已传文件，中英文都行"
+          aria-label="搜索资料库"
           onChange={(e) => setQ(e.target.value)}
         />
         <Btn variant="primary" onClick={openCreate}>
-          新建条目
+          + 新建条目
         </Btn>
+        <label
+          htmlFor={docInputId}
+          className={`lm-counselor-btn is-md${up ? ' is-disabled' : ''}`}
+        >
+          {up ? '上传中…' : '上传原文件'}
+        </label>
+        <input
+          id={docInputId}
+          type="file"
+          className="lm-qa-file"
+          disabled={Boolean(up)}
+          onChange={onPickDoc}
+        />
       </div>
 
       <div className="lm-qa-toolbar-note">
         <span className="lm-qa-hint">
-          {dq ? `${entries.length} 条匹配「${dq}」` : `共 ${total} 条 · 点一条改中英文`}
+          {dq
+            ? `命中 ${entries.length} 条条目 / ${filteredDocs.length} 份文件`
+            : `共 ${total} 条条目 · ${docs.length} 份文件 · 支持 .txt / .md / .pdf / .docx（自动切段，学生可见原文件；iPhone 请点「选取文件」→「浏览」）`}
         </span>
         {msg ? <span className="lm-qa-msg">{msg}</span> : null}
       </div>
 
-      <LoadErr err={err} auth={auth} onRetry={reload} />
+      {up ? (
+        <div className="lm-qa-upload">
+          <div className="lm-qa-upload-head">
+            <span className="lm-qa-upload-name">{up.name}</span>
+            <span className="lm-qa-upload-pct">
+              {up.pct >= 99 ? '保存原文件并抽取切段…' : `上传中 ${up.pct}%`}
+            </span>
+          </div>
+          <Bar value={up.pct} total={100} />
+        </div>
+      ) : null}
 
+      <LoadErr err={err || docsErr} auth={auth || docsAuth} onRetry={() => { reload(); reloadDocs() }} />
+
+      {/* 手动条目 + 侧边编辑 */}
       <div className={`lm-qa-kb${sel ? ' is-split' : ''}`}>
         <div className="lm-qa-kb-main">
           {loading && !entries.length ? (
@@ -523,6 +724,11 @@ function KbPane({ docs }) {
                   <span className="lm-qa-kbrow-top">
                     <span className="lm-qa-kbrow-head">
                       <span className="lm-qa-kbrow-title">{e.title_zh || e.title_en || '（无标题）'}</span>
+                      {e.images && e.images.length ? (
+                        <span className="lm-qa-doctag is-ok" title={`含 ${e.images.length} 张配图`}>
+                          图×{e.images.length}
+                        </span>
+                      ) : null}
                       {e.source_url ? (
                         <span
                           className="lm-qa-kbrow-link"
@@ -547,12 +753,12 @@ function KbPane({ docs }) {
             </div>
           ) : err ? null : (
             <Empty
-              label="KB · EMPTY"
-              title={dq ? `没搜到「${dq}」` : '还没有知识库条目'}
+              label="ENTRIES · EMPTY"
+              title={dq ? `没搜到匹配「${dq}」的条目` : '还没有手动条目'}
               hint={
                 dq
                   ? '换个词试试，或者直接新建一条。'
-                  : '学生问到相同问题时，先在这里存一份标准答案，之后自动命中。'
+                  : '点「+ 新建条目」可写中英文解答并上传配图，学生提问会模糊检索命中。'
               }
               action={
                 dq ? null : (
@@ -566,7 +772,7 @@ function KbPane({ docs }) {
         </div>
 
         {sel ? (
-          <aside className="lm-qa-side" aria-label="知识库条目编辑">
+          <aside className="lm-qa-side" aria-label="资料条目编辑">
             <div className="lm-qa-side-head">
               <Eyebrow>{sel.mode === 'create' ? 'NEW · 新建条目' : 'ENTRY · 编辑条目'}</Eyebrow>
               <button type="button" className="lm-qa-side-x" onClick={closeSide} aria-label="收起编辑器">
@@ -575,6 +781,11 @@ function KbPane({ docs }) {
             </div>
 
             <KbFields value={sel.form} onChange={(form) => setSel({ ...sel, form })} />
+
+            <ImagesEditor
+              images={sel.form.images}
+              onChange={(images) => setSel({ ...sel, form: { ...sel.form, images } })}
+            />
 
             <Field
               id="lm-qa-kb-src"
@@ -623,6 +834,83 @@ function KbPane({ docs }) {
           </aside>
         ) : null}
       </div>
+
+      {/* 已上传原文件（自动切块 + 学生端可见） */}
+      <section className="lm-qa-docssec" aria-label="已上传原文件">
+        <div className="lm-qa-docssec-head">
+          <span className="lm-counselor-eyebrow">FILES · 已上传原文件（学生端可直接打开/下载）</span>
+          <span className="lm-qa-hint">{filteredDocs.length} 份</span>
+        </div>
+
+        {docsLoading && !docs.length ? (
+          <div className="lm-qa-skelwrap">
+            <Skel rows={3} />
+          </div>
+        ) : filteredDocs.length ? (
+          <div className="lm-counselor-table-wrap lm-qa-tablewrap">
+            <table className="lm-counselor-table">
+              <thead>
+                <tr>
+                  <th>文件（点击打开）</th>
+                  <th>大小</th>
+                  <th>抽取字数</th>
+                  <th>上传时间</th>
+                  <th aria-label="操作" />
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDocs.map((d) => (
+                  <tr key={d.id || d.filename}>
+                    <td>
+                      {d.url ? (
+                        <a
+                          className="lm-qa-fname lm-qa-flink"
+                          href={d.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={d.filename}
+                        >
+                          {d.filename}
+                        </a>
+                      ) : (
+                        <span className="lm-qa-fname" title={d.filename}>
+                          {d.filename}
+                        </span>
+                      )}
+                      <DocState doc={d} />
+                    </td>
+                    <td className="lm-counselor-mono is-dim">{bytesText(d.bytes)}</td>
+                    <td className="lm-counselor-mono">
+                      {d.text_len ? d.text_len.toLocaleString('zh-CN') : '—'}
+                    </td>
+                    <td className="lm-counselor-mono is-dim">
+                      {d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}
+                    </td>
+                    <td className="lm-qa-td-act">
+                      <button
+                        type="button"
+                        className="lm-counselor-iconbtn is-mini is-danger"
+                        title="删除这份文档"
+                        aria-label={`删除 ${d.filename}`}
+                        disabled={delDocId === d.id}
+                        onClick={() => onDeleteDoc(d)}
+                      >
+                        {delDocId === d.id ? '…' : '×'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="lm-qa-hint">
+            {dq
+              ? `没有文件名包含「${dq}」的文件。`
+              : '还没上传原文件。点右上角「上传原文件」，会自动切段参与检索，同时在学生端公开可见。'}
+          </p>
+        )}
+      </section>
 
       <TasksSection docs={docs} />
     </div>
@@ -905,159 +1193,7 @@ function TasksSection({ docs }) {
   )
 }
 
-/* ---------- Tab 2 · 资料库 ---------- */
-
-function DocsPane({ docs, loading, err, auth, reload }) {
-  const fileRef = useRef(null)
-  const [up, setUp] = useState(null) /* { name, pct, phase:'upload'|'parse' } */
-  const [msg, setMsg] = useState('')
-  const [delId, setDelId] = useState('')
-
-  useEffect(() => {
-    if (!msg) return
-    const t = setTimeout(() => setMsg(''), 5000)
-    return () => clearTimeout(t)
-  }, [msg])
-
-  async function onPick(e) {
-    const file = e.target.files && e.target.files[0]
-    e.target.value = ''
-    if (!file) return
-    if (!/\.(txt|md|pdf|docx)$/i.test(file.name)) {
-      setMsg('只支持 .txt / .md / .pdf / .docx')
-      return
-    }
-    setMsg('')
-    setUp({ name: file.name, pct: 0, phase: 'upload' })
-    try {
-      await uploadDoc(file, (pct) => setUp({ name: file.name, pct, phase: 'upload' }))
-      setUp(null)
-      setMsg(`已上传 ${file.name}`)
-      reload()
-    } catch (e2) {
-      setUp(null)
-      setMsg(authErrText(e2))
-    }
-  }
-
-  async function onDelete(d) {
-    if (delId) return
-    if (!window.confirm(`删掉「${d.filename}」？抽出来的文字片段会一起删掉。`)) return
-    setDelId(d.id)
-    try {
-      await req(`/api/qa/documents/${encodeURIComponent(d.id)}`, { method: 'DELETE' })
-      setMsg(`已删除 ${d.filename}`)
-      reload()
-    } catch (e) {
-      setMsg(authErrText(e))
-    } finally {
-      setDelId('')
-    }
-  }
-
-  return (
-    <div className="lm-qa-pane">
-      <div className="lm-qa-toolbar">
-        <Btn
-          variant="primary"
-          onClick={() => fileRef.current && fileRef.current.click()}
-          disabled={Boolean(up)}
-        >
-          上传文档
-        </Btn>
-        <input
-          ref={fileRef}
-          type="file"
-          className="lm-qa-file"
-          accept=".txt,.md,.pdf,.docx"
-          onChange={onPick}
-        />
-        <span className="lm-qa-hint">
-          支持 .txt / .md / .pdf / .docx · 上传后自动切段，学生问不到知识库时从这里检索
-        </span>
-        {msg ? <span className="lm-qa-msg">{msg}</span> : null}
-      </div>
-
-      {up ? (
-        <div className="lm-qa-upload">
-          <div className="lm-qa-upload-head">
-            <span className="lm-qa-upload-name">{up.name}</span>
-            <span className="lm-qa-upload-pct">
-              {up.pct >= 99 ? '抽取文字…' : `上传中 ${up.pct}%`}
-            </span>
-          </div>
-          <Bar value={up.pct} total={100} />
-        </div>
-      ) : null}
-
-      <LoadErr err={err} auth={auth} onRetry={reload} />
-
-      {loading && !docs.length ? (
-        <div className="lm-qa-skelwrap">
-          <Skel rows={4} />
-        </div>
-      ) : docs.length ? (
-        <div className="lm-counselor-table-wrap lm-qa-tablewrap">
-          <table className="lm-counselor-table">
-            <thead>
-              <tr>
-                <th>文件</th>
-                <th>大小</th>
-                <th>抽取字数</th>
-                <th>上传时间</th>
-                <th aria-label="操作" />
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => (
-                <tr key={d.id || d.filename}>
-                  <td>
-                    <span className="lm-qa-fname" title={d.filename}>
-                      {d.filename}
-                    </span>
-                    <DocState doc={d} />
-                  </td>
-                  <td className="lm-counselor-mono is-dim">{bytesText(d.bytes)}</td>
-                  <td className="lm-counselor-mono">
-                    {d.text_len ? d.text_len.toLocaleString('zh-CN') : '—'}
-                  </td>
-                  <td className="lm-counselor-mono is-dim">
-                    {d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}
-                  </td>
-                  <td className="lm-qa-td-act">
-                    <button
-                      type="button"
-                      className="lm-counselor-iconbtn is-mini is-danger"
-                      title="删除这份文档"
-                      aria-label={`删除 ${d.filename}`}
-                      disabled={delId === d.id}
-                      onClick={() => onDelete(d)}
-                    >
-                      {delId === d.id ? '…' : '×'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : err ? null : (
-        <Empty
-          label="DOCS · EMPTY"
-          title="还没上传资料"
-          hint="把入学指引、办事流程之类的文件传上来，学生问不到知识库时会来这里找答案。"
-          action={
-            <Btn variant="primary" onClick={() => fileRef.current && fileRef.current.click()}>
-              上传第一份
-            </Btn>
-          }
-        />
-      )}
-    </div>
-  )
-}
-
-/* ---------- Tab 3 · 待解决 ---------- */
+/* ---------- Tab 2 · 待解决 ---------- */
 
 function draftFromQuestion(item) {
   /* 中文问题进中文标题，英文问题进英文标题，另一栏留空让人补 */
@@ -1095,7 +1231,8 @@ function ToKbDialog({ item, onClose, onDone }) {
           title_zh: form.title_zh.trim(),
           title_en: form.title_en.trim(),
           body_zh: form.body_zh.trim(),
-          body_en: form.body_en.trim()
+          body_en: form.body_en.trim(),
+          images: normImages(form.images)
         }
       })
       onDone()
@@ -1107,9 +1244,9 @@ function ToKbDialog({ item, onClose, onDone }) {
   }
 
   return (
-    <div className="lm-counselor-modal" role="dialog" aria-modal="true" aria-label="转成知识库条目">
+    <div className="lm-counselor-modal" role="dialog" aria-modal="true" aria-label="转成资料库条目">
       <div className="lm-counselor-modal-box lm-qa-modal">
-        <Eyebrow>TO KB · 转成知识库</Eyebrow>
+        <Eyebrow>TO LIBRARY · 转成资料库条目</Eyebrow>
         <h3 className="lm-counselor-modal-title">学生问的这条，补成标准答案</h3>
         <div className="lm-qa-quote">
           <LangTag lang={item.lang} />
@@ -1119,6 +1256,7 @@ function ToKbDialog({ item, onClose, onDone }) {
 
         <div className="lm-qa-modal-body">
           <KbFields value={form} onChange={setForm} idPrefix="lm-qa-tokb" />
+          <ImagesEditor images={form.images} onChange={(images) => setForm({ ...form, images })} />
         </div>
 
         {err ? (
@@ -1199,7 +1337,7 @@ function OpenPane({ items, loading, err, auth, reload }) {
               </div>
               <div className="lm-qa-un-acts">
                 <Btn variant="primary" size="sm" onClick={() => setDialog(it)}>
-                  转成知识库
+                  转成资料条目
                 </Btn>
                 <Btn size="sm" onClick={() => ignore(it)} disabled={busyId === it.id}>
                   {busyId === it.id ? '处理中…' : '忽略'}
@@ -1234,15 +1372,14 @@ function OpenPane({ items, loading, err, auth, reload }) {
 /* ---------- 页面 ---------- */
 
 const TABS = [
-  { key: 'kb', zh: '知识库', en: 'KB' },
-  { key: 'docs', zh: '资料库', en: 'DOCS' },
+  { key: 'lib', zh: '资料库', en: 'LIBRARY' },
   { key: 'open', zh: '待解决', en: 'OPEN' }
 ]
 
 export default function QaDesk() {
-  const [tab, setTab] = useState('kb')
+  const [tab, setTab] = useState('lib')
   /* 第一次进哪个 tab 才挂哪个，之后一直留着，切回来不丢搜索词和草稿 */
-  const [seen, setSeen] = useState({ kb: true })
+  const [seen, setSeen] = useState({ lib: true })
 
   const docsQ = useGet('/api/qa/documents')
   const openQ = useGet('/api/qa/unanswered?status=open')
@@ -1297,20 +1434,14 @@ export default function QaDesk() {
           ))}
         </div>
 
-        {seen.kb ? (
-          <div className="lm-qa-pane" hidden={tab !== 'kb'}>
-            <KbPane docs={docs} />
-          </div>
-        ) : null}
-
-        {seen.docs ? (
-          <div className="lm-qa-pane" hidden={tab !== 'docs'}>
-            <DocsPane
+        {seen.lib ? (
+          <div className="lm-qa-pane" hidden={tab !== 'lib'}>
+            <LibraryPane
               docs={docs}
-              loading={docsQ.loading}
-              err={docsQ.err}
-              auth={docsQ.auth}
-              reload={docsQ.reload}
+              docsLoading={docsQ.loading}
+              docsErr={docsQ.err}
+              docsAuth={docsQ.auth}
+              reloadDocs={docsQ.reload}
             />
           </div>
         ) : null}

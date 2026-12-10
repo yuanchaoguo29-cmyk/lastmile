@@ -134,6 +134,40 @@ export const getNotice = (id) => req(`/api/notices/${id}`, { counselor: true })
 export const patchNotice = (id, patch) =>
   req(`/api/notices/${id}`, { method: 'PATCH', body: patch, counselor: true })
 
+export function uploadNoticeAttachment(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/notices/attachments')
+    xhr.setRequestHeader('x-counselor-key', getCounselorKey())
+    const user = userHeader(getCounselorUser())
+    if (user) xhr.setRequestHeader('x-counselor-user', user)
+
+    xhr.upload.onprogress = (e) => {
+      if (onProgress && e.lengthComputable && e.total > 0) {
+        onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)))
+      }
+    }
+    xhr.onload = () => {
+      let data = {}
+      try {
+        data = JSON.parse(xhr.responseText || '{}')
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data)
+        return
+      }
+      const err = new Error(data?.error?.message || `HTTP ${xhr.status}`)
+      err.status = xhr.status
+      err.code = data?.error?.code || ''
+      reject(err)
+    }
+    xhr.onerror = () => reject(new Error('附件上传中断，检查网络或后端是否在运行'))
+    xhr.send(fd)
+  })
+}
+
 export const deleteNotice = (id) => req(`/api/notices/${id}`, { method: 'DELETE', counselor: true })
 
 export const translateNotice = (id, langs) =>

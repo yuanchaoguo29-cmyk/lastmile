@@ -176,3 +176,109 @@ export function searchKb(entries, query) {
   scored.sort((a, b) => b.score - a.score || exactRank(query, a.entry) - exactRank(query, b.entry))
   return scored
 }
+
+/** 唯一汉字列表（用于单字/错序模糊兜底） */
+export function cjkChars(s) {
+  const m = String(s ?? '').match(/[\u4e00-\u9fa5]/g)
+  return m ? [...new Set(m)] : []
+}
+
+/** 轻量编辑距离（Levenshtein），用于英文拼写容错 */
+export function editDistance(a, b) {
+  const s = String(a || '')
+  const t = String(b || '')
+  if (s === t) return 0
+  if (!s.length) return t.length
+  if (!t.length) return s.length
+  if (Math.abs(s.length - t.length) > 3) return 99
+  const dp = Array.from({ length: t.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= s.length; i++) {
+    let prev = i - 1
+    dp[0] = i
+    for (let j = 1; j <= t.length; j++) {
+      const tmp = dp[j]
+      dp[j] = s[i - 1] === t[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1])
+      prev = tmp
+    }
+  }
+  return dp[t.length]
+}
+
+/** 英文词模糊命中：子串 / 前缀 / 容忍 1~2 个拼写错误 */
+export function fuzzyTokenMatch(qTok, docTokens) {
+  if (!qTok || qTok.length < 2) return 0
+  let best = 0
+  for (const dt of docTokens) {
+    if (dt === qTok) return 3
+    if (dt.includes(qTok) || (qTok.includes(dt) && dt.length >= 3)) {
+      best = Math.max(best, 2.5)
+      continue
+    }
+    const maxDist = qTok.length >= 7 ? 2 : qTok.length >= 4 ? 1 : 0
+    if (maxDist > 0 && editDistance(qTok, dt) <= maxDist) {
+      best = Math.max(best, 2)
+    }
+  }
+  return best
+}
+
+/** 模糊检索条目打分（兼容单字、跳字、英文拼写容错，返回所有正分匹配） */
+export function scoreEntryFuzzy(query, entry) {
+  let s = scoreEntry(query, entry)
+  const qn = norm(query)
+  if (!qn) return 0
+
+  const tags = tagList(entry.tags)
+  const zhAll = [entry.title_zh || '', entry.body_zh || '', ...tags].join(' ')
+  const enAll = [entry.title_en || '', entry.body_en || '', ...tags].join(' ')
+  const allNorm = norm(`${zhAll} ${enAll}`)
+
+  // 短词/单字直接命中标题或正文
+  if (qn.length === 1 && allNorm.includes(qn)) {
+    s = Math.max(s, 5)
+  }
+
+  // 汉字单字覆盖度（覆盖跳字/近义词）
+  const qChars = cjkChars(query)
+  if (qChars.length) {
+    const titleStr = `${entry.title_zh || ''} ${tags.join(' ')}`
+    let cHits = 0
+    let tHits = 0
+    for (const ch of qChars) {
+      if (zhAll.includes(ch)) cHits += 1
+      if (titleStr.includes(ch)) tHits += 1
+    }
+    const ratio = cHits / qChars.length
+    if (tHits > 0 && ratio >= 0.5) s += tHits * 2 + (ratio >= 0.8 ? 3 : 0)
+    else if (cHits >= 2 && ratio >= 0.5) s += cHits
+  }
+
+  // 英文词拼写容错 / 前缀模糊
+  const qTokens = tokenize(query)
+  if (qTokens.length) {
+    const docTokens = [...new Set(tokenize(enAll))]
+    let fHits = 0
+    for (const qt of qTokens) {
+      const m = fuzzyTokenMatch(qt, docTokens)
+      if (m > 0 && m < 3) fHits += m // 精确词已在 scoreEntry 加过分，这里补容错分
+    }
+    s += Math.min(10, Math.round(fHits * 2))
+  }
+
+  return s
+}
+
+/** 模糊检索全部条目，返回过阈值的结果数组（按相关性降序） */
+export function searchKbFuzzy(entries, query, { minScore = 4, limit = 8 } = {}) {
+  const qn = norm(query)
+  if (!qn) return []
+  const scored = []
+  for (const entry of entries || []) {
+    const score = scoreEntryFuzzy(query, entry)
+    if (score >= minScore) {
+      scored.push({ entry, score })
+    }
+  }
+  scored.sort((a, b) => b.score - a.score || exactRank(query, a.entry) - exactRank(query, b.entry))
+  return scored.slice(0, limit)
+}

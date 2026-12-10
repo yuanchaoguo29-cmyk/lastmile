@@ -9,6 +9,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { repo } from './repo.js'
+import { saveUpload, UploadError } from '../uploads.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..', '..')
@@ -202,12 +203,24 @@ export async function ingest({ filename, data, mime }) {
   const chunks = chunkText(text)
   if (!chunks.length) throw new ParseError('这个文件没有可用的正文内容。')
 
+  let saved
+  try {
+    saved = saveUpload({ bucket: 'docs', filename: name, mime: String(mime || detected), data })
+  } catch (e) {
+    if (e instanceof UploadError || e?.name === 'UploadError') {
+      throw new ParseError(e.message)
+    }
+    throw e
+  }
+
   const document = repo.createDoc({
+    id: saved.id,
     filename: name,
     mime: String(mime || detected),
     bytes: data.length,
     status: 'ready',
-    text_len: text.length
+    text_len: text.length,
+    storage_key: saved.storage_key
   })
 
   try {
@@ -345,14 +358,26 @@ export function parseMultipart(buf, boundary) {
     const headerText = part.subarray(0, headerEnd).toString('utf8')
     const body = part.subarray(headerEnd + CRLF.length)
     const nameM = /name="([^"]*)"/i.exec(headerText)
+    const fileStarM = /filename\*=(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(headerText)
     const fileM = /filename="([^"]*)"/i.exec(headerText)
     const typeM = /content-type:\s*([^\r\n]+)/i.exec(headerText)
     const field = nameM ? nameM[1] : ''
 
-    if (fileM) {
+    let parsedFilename = ''
+    if (fileStarM) {
+      try {
+        parsedFilename = decodeURIComponent(fileStarM[1].trim().replace(/^"|"$/g, ''))
+      } catch {
+        parsedFilename = fileStarM[1]
+      }
+    } else if (fileM) {
+      parsedFilename = fileM[1]
+    }
+
+    if (fileM || fileStarM) {
       files.push({
         field,
-        filename: fileM[1],
+        filename: parsedFilename,
         contentType: typeM ? typeM[1].trim() : '',
         data: Buffer.from(body)
       })

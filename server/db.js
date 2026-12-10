@@ -45,7 +45,8 @@ const ADDED_COLUMNS = {
   },
   notices: {
     owner_staff_id: 'TEXT',
-    target_ids: 'TEXT'
+    target_ids: 'TEXT',
+    attachments: 'TEXT'
   },
   staff: {
     parent_id: 'TEXT',
@@ -57,10 +58,14 @@ const ADDED_COLUMNS = {
     pwd_hash: 'TEXT',
     pwd_salt: 'TEXT'
   },
-  // v3.1：知识库条目的「官网原文」链接（老库自动补两列，不动已有数据）
+  // v3.1：知识库条目的「官网原文」链接 + v3.2：配图与原文件落盘路径
   kb_entry: {
     source_url: 'TEXT',
-    source_label: 'TEXT'
+    source_label: 'TEXT',
+    images: 'TEXT'
+  },
+  doc: {
+    storage_key: 'TEXT'
   }
 }
 

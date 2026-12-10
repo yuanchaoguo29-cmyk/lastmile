@@ -1,7 +1,7 @@
 /* LastMile HTTP 层 —— 归属 A（后端）。
    逐条实现 docs/api.md。AI 全部 try/catch：AI 挂了通知照样能发布、能看板、能催办。 */
 
-import { Router } from 'express'
+import express, { Router } from 'express'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +35,8 @@ import {
 import { parseStudentId } from './student-id.js'
 import { sendMail } from './email.js'
 import { createQaRouter } from './qa/routes.js'
+import { boundaryOf, parseMultipart } from './qa/library.js'
+import { saveUpload, sendStoredFile, UploadError } from './uploads.js'
 
 /* 兜底补载 .env：正式启动请用 `node --env-file-if-exists=.env server/index.js`。
    万一启动命令漏了 --env-file，这里补一次，保证 AI 与 COUNSELOR_KEY 不是空的。
@@ -809,6 +811,25 @@ export function createApiRouter() {
     })
   )
 
+  /** 公开读取已上传的配图与通知附件（防目录穿越 + 安全响应头） */
+  r.get(
+    '/files/:bucket/:name',
+    wrap((req, res) => {
+      const bucket = str(req.params.bucket)
+      const name = str(req.params.name)
+      if (!['images', 'notices'].includes(bucket)) {
+        return fail(res, 404, 'FILE_NOT_FOUND', '文件不存在')
+      }
+      const forceDownload = req.query.download === '1' || req.query.download === 'true'
+      const downloadName = str(req.query.name).trim() || name
+      return sendStoredFile(res, {
+        storageKey: `${bucket}/${name}`,
+        downloadName,
+        forceDownload
+      })
+    })
+  )
+
   /* ---------------- 辅导员接口（x-counselor-key 保护） ---------------- */
 
   r.use('/notices', requireCounselor)
@@ -1506,6 +1527,68 @@ export function createApiRouter() {
   )
 
   /** 解析通知，不落库。AI 失败 → 正则兜底，仍然 200 */
+  const rawNoticeUpload = express.raw({ type: 'multipart/form-data', limit: '26mb' })
+  function noticeUploadBody(req, res, next) {
+    rawNoticeUpload(req, res, (err) => {
+      if (!err) return next()
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        return fail(res, 413, 'FILE_TOO_LARGE', '附件最多 25 MB，请压缩或拆分后再传。')
+      }
+      return fail(res, 400, 'INVALID_BODY', '上传内容读不出来，请重新选择文件再传。')
+    })
+  }
+
+  function cleanAttachments(raw) {
+    if (!Array.isArray(raw)) return []
+    return raw
+      .filter((a) => a && typeof a === 'object' && typeof a.url === 'string' && a.url.startsWith('/api/files/'))
+      .map((a) => ({
+        id: str(a.id),
+        filename: str(a.filename) || '附件',
+        mime: str(a.mime),
+        bytes: Number(a.bytes) || 0,
+        storage_key: str(a.storage_key),
+        url: str(a.url)
+      }))
+      .slice(0, 10)
+  }
+
+  /** 上传通知附件（支持文档、表格、PDF、图片、压缩包，最多 25 MB） */
+  r.post(
+    '/notices/attachments',
+    noticeUploadBody,
+    wrap((req, res) => {
+      const contentType = req.get('content-type') || ''
+      const boundary = boundaryOf(contentType)
+      if (!Buffer.isBuffer(req.body) || !boundary) {
+        return fail(res, 400, 'INVALID_BODY', '请用 multipart/form-data 上传，字段名为 file。')
+      }
+      const { files } = parseMultipart(req.body, boundary)
+      const file = files.find((f) => f.field === 'file') || files[0]
+      if (!file || !file.data?.length) {
+        return fail(res, 400, 'NO_FILE', '没有收到文件，请重新选择后再传。')
+      }
+      try {
+        const saved = saveUpload({
+          bucket: 'notices',
+          filename: file.filename || 'attachment',
+          mime: file.contentType,
+          data: file.data
+        })
+        const attachment = {
+          ...saved,
+          url: `${saved.url}?name=${encodeURIComponent(saved.filename)}`
+        }
+        res.json({ attachment })
+      } catch (e) {
+        if (e instanceof UploadError || e?.name === 'UploadError') {
+          return fail(res, e.status || 400, e.code || 'UPLOAD_INVALID', e.message)
+        }
+        return fail(res, 400, 'UPLOAD_INVALID', '附件上传失败，请检查格式后重试。')
+      }
+    })
+  )
+
   r.post(
     '/notices/parse',
     wrap(async (req, res) => {
@@ -1625,7 +1708,8 @@ export function createApiRouter() {
         // 归属账号 = 可见范围，数据隔离靠它（owner 发的是 NULL，只有总管看得见）
         owner_staff_id: scope,
         target_ids: targetIds,
-        sent_at: body.sent_at || null
+        sent_at: body.sent_at || null,
+        attachments: cleanAttachments(body.attachments)
       })
 
       if (status === 'published') {
@@ -1667,6 +1751,7 @@ export function createApiRouter() {
           one_line: str(n.structured?.one_line),
           counts,
           langs,
+          attachments_count: Array.isArray(n.attachments) ? n.attachments.length : 0,
           hours_left: hoursLeft(n.deadline_at)
         }
       })
@@ -1710,6 +1795,7 @@ export function createApiRouter() {
       if (body.published_at !== undefined) patch.published_at = body.published_at
       if (body.quiz !== undefined) patch.quiz = body.quiz
       if (body.risk_flags !== undefined) patch.risk_flags = body.risk_flags
+      if (body.attachments !== undefined) patch.attachments = cleanAttachments(body.attachments)
 
       // 目标学生：同样要逐个校验可见范围，越权 400
       if (body.target_ids !== undefined) {
@@ -2144,6 +2230,12 @@ export function createApiRouter() {
       for (const m of materials) lines.push(`- ${str(m)}`)
     }
     if (str(s.consequence)) lines.push('', `注意：${str(s.consequence)}`)
+    if (Array.isArray(notice.attachments) && notice.attachments.length) {
+      lines.push('', `附件（${notice.attachments.length} 份，点开下方通知卡片即可查看或下载）：`)
+      for (const att of notice.attachments) {
+        lines.push(`- ${str(att.filename)}`)
+      }
+    }
     lines.push('', `点开卡片查看并确认（30 秒）：${link}`, '', '—— 最后一公里 LastMile')
 
     const text = lines.join('\n')
@@ -2488,6 +2580,13 @@ export function createApiRouter() {
         consequence: view.consequence,
         official_links: Array.isArray(s.official_links) ? s.official_links : [],
         contacts: Array.isArray(s.contacts) ? s.contacts : [],
+        attachments: (Array.isArray(notice.attachments) ? notice.attachments : []).map((a) => ({
+          id: str(a.id),
+          filename: str(a.filename),
+          mime: str(a.mime),
+          bytes: Number(a.bytes) || 0,
+          url: str(a.url)
+        })),
         risk_flag: Array.isArray(notice.risk_flags) ? notice.risk_flags[0] || 'none' : 'none',
         risk_flags: notice.risk_flags || [],
         original_zh: notice.raw_text,

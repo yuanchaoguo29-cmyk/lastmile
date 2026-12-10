@@ -488,6 +488,200 @@
   line-height: 1;
 }
 
+.lm-ask__matchcount {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--lm-ask-muted);
+}
+
+.lm-ask__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lm-ask__resitem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--navy-900) 45%, var(--navy-700));
+}
+
+.lm-ask__reshead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.lm-ask__restag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lm-ask__restag.is-entry {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+}
+
+.lm-ask__restag.is-doc {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
+}
+
+.lm-ask__restitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lm-ask-ink);
+  overflow-wrap: anywhere;
+}
+
+.lm-ask__resalt {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--lm-ask-muted);
+  overflow-wrap: anywhere;
+}
+
+.lm-ask__restext {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--lm-ask-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lm-ask__more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--lm-ask-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lm-ask__resimgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.lm-ask__resimg {
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--lm-ask-line);
+}
+
+.lm-ask__resimg img {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  object-fit: contain;
+  background: var(--navy-900);
+}
+
+.lm-ask__reslinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lm-ask__ref-link.is-dl {
+  color: var(--lm-ask-muted);
+}
+
+/* ---------- 资料原文件列表 ---------- */
+
+.lm-ask__doclist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lm-ask__docrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.lm-ask__docrow:first-child {
+  border-top: 0;
+}
+
+.lm-ask__docmain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.lm-ask__docname {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--lm-ask-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.lm-ask__docname:hover {
+  color: var(--mint);
+  text-decoration: underline;
+}
+
+.lm-ask__docmeta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--lm-ask-muted);
+}
+
+.lm-ask__docacts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.lm-ask__docbtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--mint) 55%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+  color: var(--mint);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lm-ask__docbtn.is-dl {
+  border-color: var(--lm-ask-line);
+  background: transparent;
+  color: var(--lm-ask-muted);
+}
+
 /* ---------- 未收录 ---------- */
 
 .lm-ask__miss {

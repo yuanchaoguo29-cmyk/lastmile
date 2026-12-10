@@ -11,6 +11,7 @@ import { repo, safeSourceUrl } from './repo.js'
 import * as pipeline from './pipeline.js'
 import * as library from './library.js'
 import { seedQa } from './seed.js'
+import { saveUpload, sendStoredFile, UploadError } from '../uploads.js'
 
 /** 条目没配链接文案时的兜底（契约 v3.1：官网原文链接） */
 const DEFAULT_SOURCE_LABEL = '学校官网'
@@ -67,6 +68,7 @@ const entryView = (e) => ({
   /* 链接已经过 repo 的协议校验；没配就是 null */
   source_url: e.source_url || null,
   source_label: e.source_label || null,
+  images: Array.isArray(e.images) ? e.images : [],
   updated_at: e.updated_at || null
 })
 
@@ -77,6 +79,8 @@ const docView = (d) => ({
   bytes: Number(d.bytes) || 0,
   status: d.status,
   text_len: Number(d.text_len) || 0,
+  has_file: Boolean(d.storage_key),
+  url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/file` : null,
   uploaded_at: d.uploaded_at
 })
 
@@ -126,6 +130,45 @@ export function createQaRouter({ requireCounselor } = {}) {
     wrap((req, res) => {
       const tasks = repo.listTasks({ activeOnly: true }).map(taskView)
       res.json({ tasks })
+    })
+  )
+
+  /** 学生端公开：老师上传的资料原文件列表 */
+  r.get(
+    '/public/documents',
+    wrap((req, res) => {
+      const docs = repo
+        .listDocs()
+        .filter((d) => d.status === 'ready')
+        .map((d) => ({
+          id: d.id,
+          filename: d.filename,
+          mime: d.mime,
+          bytes: Number(d.bytes) || 0,
+          text_len: Number(d.text_len) || 0,
+          has_file: Boolean(d.storage_key),
+          url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/file` : null,
+          uploaded_at: d.uploaded_at
+        }))
+      res.json({ documents: docs })
+    })
+  )
+
+  /** 学生端与辅导员端共用：在线打开或下载已上传的资料原文件 */
+  r.get(
+    '/documents/:id/file',
+    wrap((req, res) => {
+      const doc = repo.getDoc(req.params.id)
+      if (!doc || !doc.storage_key) {
+        return fail(res, 404, 'FILE_NOT_FOUND', '这份原文件不存在（可能是升级前上传的旧资料，建议重新上传一次）')
+      }
+      const forceDownload = req.query.download === '1' || req.query.download === 'true'
+      return sendStoredFile(res, {
+        storageKey: doc.storage_key,
+        downloadName: doc.filename,
+        mime: doc.mime,
+        forceDownload
+      })
     })
   )
 
@@ -262,7 +305,8 @@ export function createQaRouter({ requireCounselor } = {}) {
         tags: Array.isArray(body.tags) ? body.tags : [],
         /* 只收 http(s)：javascript: 之类在这里就被抹成 null */
         source_url: sourceUrl,
-        source_label: asText(body.source_label) || (sourceUrl ? DEFAULT_SOURCE_LABEL : null)
+        source_label: asText(body.source_label) || (sourceUrl ? DEFAULT_SOURCE_LABEL : null),
+        images: Array.isArray(body.images) ? body.images : []
       })
       console.log(`[qa] ${req.staff?.name || '辅导员'} 新增知识库条目 ${entry.id}：${titleZh || titleEn}`)
       res.json({ entry: entryView(entry) })
@@ -297,6 +341,7 @@ export function createQaRouter({ requireCounselor } = {}) {
         }
       }
       if (body.source_label !== undefined) patch.source_label = asText(body.source_label)
+      if (body.images !== undefined) patch.images = Array.isArray(body.images) ? body.images : []
       const next = repo.updateKb(cur.id, patch)
       console.log(`[qa] ${req.staff?.name || '辅导员'} 修改知识库条目 ${cur.id}`)
       res.json({ entry: entryView(next) })
@@ -371,6 +416,39 @@ export function createQaRouter({ requireCounselor } = {}) {
     })
   )
 
+  /** 上传条目配图：multipart 的 file 字段 */
+  r.post(
+    '/images',
+    requireCounselor,
+    uploadBody,
+    wrap((req, res) => {
+      const contentType = req.get('content-type') || ''
+      const boundary = library.boundaryOf(contentType)
+      if (!Buffer.isBuffer(req.body) || !boundary) {
+        return fail(res, 400, 'INVALID_BODY', '请用 multipart/form-data 上传图片，字段名是 file。')
+      }
+      const { files } = library.parseMultipart(req.body, boundary)
+      const file = files.find((f) => f.field === 'file') || files[0]
+      if (!file || !file.data?.length) {
+        return fail(res, 400, 'NO_FILE', '没有收到图片，请重新选择后再试。')
+      }
+      try {
+        const image = saveUpload({
+          bucket: 'images',
+          filename: file.filename || 'image.png',
+          mime: file.contentType,
+          data: file.data
+        })
+        res.json({ image })
+      } catch (e) {
+        if (e instanceof UploadError || e?.name === 'UploadError') {
+          return fail(res, e.status || 400, e.code || 'UPLOAD_INVALID', e.message)
+        }
+        return fail(res, 400, 'UPLOAD_INVALID', '图片上传失败，请检查格式后重试。')
+      }
+    })
+  )
+
   /* ---------------- 缺失问题 ---------------- */
 
   r.get(
@@ -433,7 +511,8 @@ export function createQaRouter({ requireCounselor } = {}) {
         // 没给正文就先用问题当草稿正文，避免出现「有条目但答不出来」的空壳
         body_zh: bodyZh || (isEn ? '' : question),
         body_en: bodyEn || (isEn ? question : ''),
-        tags: Array.isArray(body.tags) ? body.tags : []
+        tags: Array.isArray(body.tags) ? body.tags : [],
+        images: Array.isArray(body.images) ? body.images : []
       })
       repo.setUnresolvedStatus(row.id, 'resolved')
       console.log(`[qa] ${req.staff?.name || '辅导员'} 把未收录问题转成知识库条目 ${entry.id}`)

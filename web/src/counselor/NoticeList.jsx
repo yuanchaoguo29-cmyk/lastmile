@@ -14,6 +14,7 @@ import {
   todayInput
 } from './helpers.js'
 import { Bar, Btn, Card, Empty, ErrBar, Eyebrow, Skel } from './ui.jsx'
+import { AttachmentsEditor } from './ConfirmTab.jsx'
 
 const STAGE_TEXT = ['正在抽取要素', '正在生成小测', '正在准备多语言']
 const STAGE_NOTE = ['标题 / 截止 / 地点 / 材料 / 联系人', '1 道题，答案只在服务端', '英 / 俄 / 越，各自一道题']
@@ -105,6 +106,9 @@ function NoticeCard({ n, onDelete, deleting }) {
           <b>{confirmed}</b> / {roster || '—'} 已确认
         </span>
         <span className="lm-counselor-langs">
+          {Number(n.attachments_count) > 0 ? (
+            <span className="lm-counselor-lang">{n.attachments_count} 附件</span>
+          ) : null}
           {langs.slice(0, 6).map((l) => (
             <span key={l} className="lm-counselor-lang">
               {LANG_LABEL[l] || String(l).toUpperCase()}
@@ -138,6 +142,7 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
 
   const [raw, setRaw] = useState('')
   const [date, setDate] = useState(todayInput)
+  const [attachments, setAttachments] = useState([])
   const [phase, setPhase] = useState('idle')
   const [stage, setStage] = useState(0)
   const [slow, setSlow] = useState(false)
@@ -254,7 +259,7 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
       setStage(3)
       setSlow(false)
       await new Promise((resolve) => setTimeout(resolve, 240))
-      onHandoff({ draft, raw_text: text, sent_at: sentAt, meta: res.meta || null })
+      onHandoff({ draft, raw_text: text, sent_at: sentAt, attachments, meta: res.meta || null })
     } catch (e) {
       if (run.cancelled) return
       clearTimers()
@@ -288,7 +293,7 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
     setParseErr('')
     const structured = minimalDraft(text)
     try {
-      const res = await createNotice({ raw_text: text, structured, sent_at: sentAt })
+      const res = await createNotice({ raw_text: text, structured, sent_at: sentAt, attachments })
       const nid = res && res.notice && res.notice.id
       if (!nid) throw new Error('后端没有返回通知 id，没法继续')
       /* 兜底建单是为了进确认页补字段——尽力把状态落回草稿，别让半成品直接发给学生 */
@@ -297,7 +302,7 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
       } catch {
         /* 后端若不支持改回草稿，就带着草稿态进确认页，人工确认后再发布 */
       }
-      onCreated({ draft: structured, raw_text: text, sent_at: sentAt, id: nid })
+      onCreated({ draft: structured, raw_text: text, sent_at: sentAt, attachments, id: nid })
     } catch (e) {
       if (isAuthError(e)) onAuthError(errText(e))
       setParseErr(errText(e))
@@ -330,6 +335,10 @@ export default function NoticeList({ token, onHandoff, onCreated, onAuthError })
             }
           }}
         />
+
+        <div className="lm-counselor-compose-atts">
+          <AttachmentsEditor items={attachments} onChange={setAttachments} disabled={parsing || busy} compact />
+        </div>
 
         <div className="lm-counselor-compose-foot">
           <label className="lm-counselor-inline-field">

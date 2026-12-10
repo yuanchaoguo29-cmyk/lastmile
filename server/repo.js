@@ -7,9 +7,10 @@
      - 时间一律 ISO8601 字符串，由调用方给，repo 不自己编时间（除非没传）。 */
 
 import { getDb, nowIso, uid } from './db.js'
+import { removeUpload } from './uploads.js'
 
 const NOTICE_COLS =
-  'id, created_at, published_at, status, owner, owner_staff_id, target_ids, raw_text, sent_at, kind, title_zh, deadline_at, structured, quiz, translations, risk_flags'
+  'id, created_at, published_at, status, owner, owner_staff_id, target_ids, raw_text, sent_at, kind, title_zh, deadline_at, structured, quiz, translations, risk_flags, attachments'
 
 /* ---------- prepared statement 缓存 ---------- */
 
@@ -102,6 +103,8 @@ function mapNotice(row) {
   n.translations = parseJson(n.translations, {})
   n.risk_flags = parseJson(n.risk_flags, [])
   n.target_ids = parseTargetIds(n.target_ids)
+  const atts = parseJson(n.attachments, [])
+  n.attachments = Array.isArray(atts) ? atts.filter((a) => a && typeof a === 'object' && a.url) : []
   return n
 }
 
@@ -126,9 +129,10 @@ function createNotice(input = {}) {
   const publishedAt =
     input.published_at !== undefined ? input.published_at : status === 'published' ? createdAt : null
   const targets = parseTargetIds(input.target_ids)
+  const attachments = Array.isArray(input.attachments) ? input.attachments : []
 
   q(
-    `INSERT INTO notices (${NOTICE_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO notices (${NOTICE_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     createdAt,
@@ -145,7 +149,8 @@ function createNotice(input = {}) {
     toJson(s) || '{}',
     toJson(input.quiz),
     toJson(input.translations === undefined ? {} : input.translations),
-    toJson(riskFlags || [])
+    toJson(riskFlags || []),
+    toJson(attachments) || '[]'
   )
   return getNotice(id)
 }
@@ -217,6 +222,10 @@ function updateNotice(id, patch = {}) {
     sets.push('risk_flags = ?')
     vals.push(toJson(patch.risk_flags) || '[]')
   }
+  if (has('attachments')) {
+    sets.push('attachments = ?')
+    vals.push(toJson(Array.isArray(patch.attachments) ? patch.attachments : []) || '[]')
+  }
 
   if (sets.length) {
     vals.push(id)
@@ -245,8 +254,8 @@ function listNotices(scope = null) {
 function deleteNotice(id) {
   const nid = String(id || '')
   if (!nid) return null
-  const existed = q('SELECT 1 AS x FROM notices WHERE id = ?').get(nid)
-  if (!existed) return null
+  const existing = getNotice(nid)
+  if (!existing) return null
 
   const before = {
     receipts: Number(q('SELECT COUNT(*) AS c FROM receipts WHERE notice_id = ?').get(nid)?.c || 0),
@@ -268,6 +277,9 @@ function deleteNotice(id) {
       d.exec('ROLLBACK')
     } catch {}
     throw e
+  }
+  for (const att of existing.attachments || []) {
+    if (att?.storage_key) removeUpload(att.storage_key)
   }
   return before
 }

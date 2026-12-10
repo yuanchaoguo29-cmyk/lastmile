@@ -520,7 +520,106 @@
 /* ---------- 7. 资料库 ---------- */
 
 .lm-qa-file {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
+
+.lm-qa-toolbar label.lm-counselor-btn,
+.lm-qa-imgbar label.lm-counselor-btn {
+  cursor: pointer;
+}
+
+.lm-qa-toolbar label.lm-counselor-btn.is-disabled,
+.lm-qa-imgbar label.lm-counselor-btn.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.lm-qa-imgbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lm-qa-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.lm-qa-imgcard {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--navy-800);
+}
+
+.lm-qa-imgcard img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lm-qa-imgdel {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(11, 18, 32, 0.85);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.lm-qa-imgdel:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.lm-qa-docssec {
+  margin-top: 26px;
+  padding: 14px 16px 16px;
+  background: var(--navy-700);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.lm-qa-docssec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.lm-qa-flink {
+  color: var(--mint);
+  text-decoration: none;
+}
+
+.lm-qa-flink:hover {
+  text-decoration: underline;
 }
 
 .lm-qa-upload {

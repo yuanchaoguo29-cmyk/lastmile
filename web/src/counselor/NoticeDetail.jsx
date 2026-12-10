@@ -55,6 +55,9 @@ export default function NoticeDetail({
   const [reload, setReload] = useState(0)
   const [tab, setTab] = useState('confirm')
   const [form, setForm] = useState(() => normalizeStructured(pendingForMe && pendingForMe.draft))
+  const [attachments, setAttachments] = useState(() =>
+    Array.isArray(pendingForMe && pendingForMe.attachments) ? pendingForMe.attachments : []
+  )
   const [busy, setBusy] = useState('')
   const [actionErr, setActionErr] = useState('')
   const [actionNote, setActionNote] = useState('')
@@ -77,7 +80,10 @@ export default function NoticeDetail({
         setNotice(n)
         setLoadErr('')
         /* 从兜底建单进来的，页面里已经有更可信的草稿，不用服务端的覆盖 */
-        if (!isDraftFlow) setForm(normalizeStructured(n.structured || n.draft || {}))
+        if (!isDraftFlow) {
+          setForm(normalizeStructured(n.structured || n.draft || {}))
+          setAttachments(Array.isArray(n.attachments) ? n.attachments : [])
+        }
       })
       .catch((e) => {
         if (!alive) return
@@ -121,6 +127,7 @@ export default function NoticeDetail({
           raw_text: rawText,
           structured: form,
           sent_at: sentAt,
+          attachments,
           // 空数组/undefined 都表示「发给名下全部学生」
           target_ids: Array.isArray(form.target_ids) && form.target_ids.length ? form.target_ids : null
         })
@@ -131,6 +138,7 @@ export default function NoticeDetail({
       } else {
         const res = await patchNotice(nid, {
           structured: form,
+          attachments,
           status: 'published',
           target_ids: Array.isArray(form.target_ids) && form.target_ids.length ? form.target_ids : null
         })
@@ -141,7 +149,7 @@ export default function NoticeDetail({
       }
       setPublished(true)
       setActionNote('已发布。把链接发到班级群，回执会自动回到看板。')
-      onPublished(nid, { draft: form, raw_text: rawText, sent_at: sentAt })
+      onPublished(nid, { draft: form, raw_text: rawText, sent_at: sentAt, attachments })
       fillLangs(nid)
     } catch (e) {
       if (isAuthError(e)) onAuthError(errText(e))
@@ -158,15 +166,16 @@ export default function NoticeDetail({
     const sentAt = (pendingForMe && pendingForMe.sent_at) || (notice && notice.sent_at) || null
     try {
       if (noticeId) {
-        await patchNotice(noticeId, { structured: form })
+        await patchNotice(noticeId, { structured: form, attachments })
         setActionNote(showPublished ? '已保存。学生端会同步看到修改。' : '已保存草稿。学生看不到，发布后才生效。')
-        onDraftSaved(noticeId, { draft: form, raw_text: rawText, sent_at: sentAt })
+        onDraftSaved(noticeId, { draft: form, raw_text: rawText, sent_at: sentAt, attachments })
       } else {
         if (!rawText) throw new Error('原文不在这台浏览器里了，回列表重新粘一次')
         const res = await createNotice({
           raw_text: rawText,
           structured: form,
           sent_at: sentAt,
+          attachments,
           target_ids: Array.isArray(form.target_ids) && form.target_ids.length ? form.target_ids : null
         })
         const nid = res && res.notice && res.notice.id
@@ -180,13 +189,24 @@ export default function NoticeDetail({
         setNoticeId(nid)
         setNotice(res.notice || null)
         setActionNote('草稿已存。链接还不会发给学生。')
-        onDraftSaved(nid, { draft: form, raw_text: rawText, sent_at: sentAt })
+        onDraftSaved(nid, { draft: form, raw_text: rawText, sent_at: sentAt, attachments })
       }
     } catch (e) {
       if (isAuthError(e)) onAuthError(errText(e))
       setActionErr(errText(e))
     } finally {
       setBusy('')
+    }
+  }
+
+  async function updatePublishedAttachments(next) {
+    const nid = noticeId || id
+    if (!nid || nid === 'draft') return
+    const res = await patchNotice(nid, { attachments: next })
+    const n = res && (res.notice || res)
+    setAttachments(Array.isArray(n && n.attachments) ? n.attachments : next)
+    if (n && typeof n === 'object' && n.id) {
+      setNotice((prev) => ({ ...(prev || {}), ...n }))
     }
   }
 
@@ -299,11 +319,15 @@ export default function NoticeDetail({
             noticeId={noticeId || id}
             rawLink={studentLink(noticeId || id)}
             qrDataUrl={(notice && notice.qr_data_url) || null}
+            attachments={attachments}
+            onUpdateAttachments={updatePublishedAttachments}
           />
         ) : (
           <ConfirmTab
             form={form}
             onChange={setForm}
+            attachments={attachments}
+            onAttachmentsChange={setAttachments}
             status={serverStatus || 'draft'}
             quiz={notice && notice.quiz ? notice.quiz : null}
             translations={notice && notice.translations ? notice.translations : null}
