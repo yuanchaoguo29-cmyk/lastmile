@@ -15,6 +15,7 @@ import {
 } from './helpers.js'
 import { Bar, Btn, Empty, ErrBar, Eyebrow, LangTag, Skel } from './ui.jsx'
 import NavTabs from './NavTabs.jsx'
+import WeChatHint from './WeChatHint.jsx'
 import '../styles/qa-desk.css'
 
 const KEY_LS = 'lm.counselor_key'
@@ -680,6 +681,7 @@ function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
           disabled={Boolean(up)}
           onChange={onPickDoc}
         />
+        <WeChatHint />
       </div>
 
       <div className="lm-qa-toolbar-note">

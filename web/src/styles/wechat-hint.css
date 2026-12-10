@@ -1,0 +1,56 @@
+/* 微信内置浏览器的文件选择提示（只在微信用 UA 下渲染） */
+
+.lm-wechat-hint {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(245, 181, 71, 0.42);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: rgba(245, 181, 71, 0.07);
+}
+
+.lm-wechat-hint__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--amber, #f5b547);
+}
+
+.lm-wechat-hint__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+.lm-wechat-hint__body {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.lm-wechat-hint__btn {
+  margin-top: 10px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 181, 71, 0.5);
+  background: transparent;
+  color: var(--amber, #f5b547);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lm-wechat-hint__btn:hover {
+  background: rgba(245, 181, 71, 0.14);
+}
+
+.lm-wechat-hint__btn:focus-visible {
+  outline: 2px solid rgba(245, 181, 71, 0.7);
+  outline-offset: 2px;
+}

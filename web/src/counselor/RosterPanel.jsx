@@ -4,6 +4,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { checkRoster, clearRoster, getRoster, importRoster, restoreDemoRoster } from '../lib/api.js'
+import WeChatHint from './WeChatHint.jsx'
 import { errText } from './helpers.js'
 import { Btn, ErrBar, Eyebrow, Skel } from './ui.jsx'
 
@@ -1132,6 +1133,7 @@ export default function RosterPanel({ open, onClose }) {
               disabled={busyAny}
               onChange={onPickFile}
             />
+            <WeChatHint kind="roster" />
             <p className="lm-roster-hint">
               支持 UTF-8 和 GBK（Windows 导出的 CSV 多半是 GBK）；表头中文英文都认，
               包括「国籍 / nationality」「邮箱 / email」「学历 / degree」「年级 / grade」。
