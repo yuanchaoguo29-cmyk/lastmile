@@ -13,7 +13,7 @@
 import * as search from './search.js'
 import * as rag from './rag.js'
 import * as guard from './guard.js'
-import { repo } from './repo.js'
+import { repo, safeSourceUrl } from './repo.js'
 
 /** 单个问题最长 500 字（Python 版一致） */
 export const MAX_QUESTION = 500
@@ -131,6 +131,9 @@ export function answer(question, lang = 'zh') {
     const entry = kbHit.entry
     const body = pick(entry, 'body', L)
     const title = pick(entry, 'title', L)
+    /* 官网原文：条目没配链接就是 null（前端只在有 url 时才渲染链接） */
+    const url = safeSourceUrl(entry.source_url)
+    const urlLabel = url ? asText(entry.source_label) || '学校官网' : null
     repo.addQaLog(q, L, 'kb')
     return {
       ok: true,
@@ -138,7 +141,7 @@ export function answer(question, lang = 'zh') {
         lang: L,
         text: body || title,
         source: 'kb',
-        refs: [{ title, excerpt: excerpt(body || title) }]
+        refs: [{ title, excerpt: excerpt(body || title), url, url_label: urlLabel }]
       },
       unresolved: false,
       topScore: kbHit.score
@@ -158,7 +161,9 @@ export function answer(question, lang = 'zh') {
         source: 'doc',
         refs: chunks.map((c) => ({
           title: `${c.filename}${Number.isFinite(c.idx) ? ` #${Number(c.idx) + 1}` : ''}`,
-          excerpt: excerpt(c.text)
+          excerpt: excerpt(c.text),
+          url: null,
+          url_label: null
         }))
       },
       unresolved: false

@@ -424,7 +424,13 @@ export default function StudentAsk() {
         const refs = (Array.isArray(answer.refs) ? answer.refs : [])
           .filter((r) => r && (r.title || r.excerpt))
           .slice(0, 3)
-          .map((r) => ({ title: String(r.title || ''), excerpt: String(r.excerpt || '') }))
+          .map((r) => ({
+            title: String(r.title || ''),
+            excerpt: String(r.excerpt || ''),
+            /* 官网原文：只认 http(s)，服务端给的 null 在这里归一成空串 */
+            url: /^https?:\/\//i.test(String(r.url || '')) ? String(r.url) : '',
+            url_label: String(r.url_label || '').trim()
+          }))
 
         const unresolved = Boolean(data && data.unresolved) || source === 'none'
         patchTurn(id, {
@@ -728,6 +734,20 @@ export default function StudentAsk() {
                                 {ref.title ? <span className="lm-ask__ref-title">{ref.title}</span> : null}
                                 {ref.excerpt ? (
                                   <span className="lm-ask__ref-text">{ref.excerpt}</span>
+                                ) : null}
+                                {ref.url ? (
+                                  <a
+                                    className="lm-ask__ref-link"
+                                    href={ref.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={ref.url_label || '学校官网'}
+                                  >
+                                    查看官网原文
+                                    <span className="lm-ask__ref-link-arrow" aria-hidden="true">
+                                      ↗
+                                    </span>
+                                  </a>
                                 ) : null}
                               </li>
                             ))}

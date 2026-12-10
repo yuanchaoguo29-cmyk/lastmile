@@ -56,6 +56,11 @@ const ADDED_COLUMNS = {
     username: 'TEXT',
     pwd_hash: 'TEXT',
     pwd_salt: 'TEXT'
+  },
+  // v3.1：知识库条目的「官网原文」链接（老库自动补两列，不动已有数据）
+  kb_entry: {
+    source_url: 'TEXT',
+    source_label: 'TEXT'
   }
 }
 
@@ -79,6 +84,8 @@ function migrate(d) {
 
     for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
       const have = new Set(d.prepare(`PRAGMA table_info(${table})`).all().map((c) => String(c.name)))
+      // 表还不存在（QA 建表失败之类）：交给 schema.sql / QA_DDL 建，别在这里 ALTER
+      if (!have.size) continue
       for (const [name, type] of Object.entries(columns)) {
         if (have.has(name)) continue
         d.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)

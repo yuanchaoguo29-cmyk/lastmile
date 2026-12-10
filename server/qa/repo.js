@@ -37,12 +37,38 @@ function parseJson(value, fallback) {
   }
 }
 
-/** kb_entry 行 → 应用对象（tags 解析成数组） */
+/**
+ * 官网原文链接只认 http:// 或 https://（挡住 javascript: / data: 这类注入）。
+ * 不是合法 http(s) URL 一律返回 null —— 写入与读出都过这一道。
+ */
+export function safeSourceUrl(value) {
+  const raw = String(value ?? '').trim()
+  if (!raw || raw.length > 2000) return null
+  if (!/^https?:\/\//i.test(raw)) return null
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    if (!u.hostname) return null
+    return u.href
+  } catch {
+    return null
+  }
+}
+
+/** 链接文案：去掉首尾空白、压到 80 字；空串归一成 null */
+export function cleanSourceLabel(value) {
+  const s = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  return s || null
+}
+
+/** kb_entry 行 → 应用对象（tags 解析成数组，链接重新过一遍协议校验） */
 export function mapKb(row) {
   if (!row) return null
   const e = { ...row }
   e.tags = parseJson(e.tags, [])
   if (!Array.isArray(e.tags)) e.tags = []
+  e.source_url = safeSourceUrl(e.source_url)
+  e.source_label = cleanSourceLabel(e.source_label)
   return e
 }
 
@@ -83,8 +109,9 @@ function createKb(input = {}) {
   const now = input.created_at || nowIso()
   const id = String(input.id || uid('kb'))
   q(
-    `INSERT INTO kb_entry (id, title_zh, title_en, body_zh, body_en, tags, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?)`
+    `INSERT INTO kb_entry
+       (id, title_zh, title_en, body_zh, body_en, tags, source_url, source_label, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     nn(input.title_zh ?? ''),
@@ -92,6 +119,8 @@ function createKb(input = {}) {
     nn(input.body_zh ?? ''),
     nn(input.body_en ?? ''),
     JSON.stringify(Array.isArray(input.tags) ? input.tags : parseJson(input.tags, [])),
+    safeSourceUrl(input.source_url),
+    cleanSourceLabel(input.source_label),
     now,
     now
   )
@@ -109,12 +138,27 @@ function updateKb(id, patch = {}) {
     tags:
       patch.tags !== undefined
         ? JSON.stringify(Array.isArray(patch.tags) ? patch.tags : parseJson(patch.tags, []))
-        : JSON.stringify(cur.tags || [])
+        : JSON.stringify(cur.tags || []),
+    source_url: patch.source_url !== undefined ? safeSourceUrl(patch.source_url) : cur.source_url,
+    source_label:
+      patch.source_label !== undefined ? cleanSourceLabel(patch.source_label) : cur.source_label
   }
   q(
-    `UPDATE kb_entry SET title_zh = ?, title_en = ?, body_zh = ?, body_en = ?, tags = ?, updated_at = ?
-     WHERE id = ?`
-  ).run(next.title_zh, next.title_en, next.body_zh, next.body_en, next.tags, nowIso(), String(id))
+    `UPDATE kb_entry
+        SET title_zh = ?, title_en = ?, body_zh = ?, body_en = ?, tags = ?,
+            source_url = ?, source_label = ?, updated_at = ?
+      WHERE id = ?`
+  ).run(
+    next.title_zh,
+    next.title_en,
+    next.body_zh,
+    next.body_en,
+    next.tags,
+    next.source_url,
+    next.source_label,
+    nowIso(),
+    String(id)
+  )
   return getKb(id)
 }
 

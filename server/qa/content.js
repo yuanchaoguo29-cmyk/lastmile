@@ -5,6 +5,13 @@
  * 按契约 docs/merge-contract.md §6 明确删除的部分：PLACES / PHRASES / MAP_QUERIES /
  * GUIDES（地图、中文卡、图文指引）与 ru / vi / th / id 的全部翻译 —— 这里一个字都没有。
  * GUARD_CONTACTS / GUARD_LINKS 只给「红线转介」拼话术用，不落库（契约没有这两张表）。
+ *
+ * source_url 只填「确实对得上官网页面」的条目，且每条都用 curl -I 实测过返回 200：
+ *   kb-library        https://lib.swufe.edu.cn/            200  西南财经大学图书馆
+ *   kb-course         https://ehall.swufe.edu.cn/          200  统一身份认证平台（融合门户，正文里点名的就是它）
+ *   kb-language-help  https://international.swufe.edu.cn/  200  西南财经大学国际教育学院（CIE）
+ * 其余条目没有对应的官方页面（或页面实测不是 200，如 webvpn 返回 302），一律留空，不猜。
+ * 没单独写 source_label 的条目由 seed.js 统一补「学校官网」。
  */
 
 /** 知识库条目：kb_entry 种子（id 沿用原文的 key，如 kb-uuid） */
@@ -127,7 +134,9 @@ export const KB_ENTRIES = [
     title_en: "How do I borrow books?",
     body_zh: "带学生证到图书馆一楼服务台激活借阅权限，之后刷学生证进馆。借期和续借规则在服务台或官网公布。",
     body_en: "Take your student card to the ground-floor desk to activate borrowing. After that, tap in with your card. Loan periods and renewals are posted at the desk or online.",
-    tags: ["library", "borrow", "图书馆", "借书", "借阅", "book"]
+    tags: ["library", "borrow", "图书馆", "借书", "借阅", "book"],
+    source_url: "https://lib.swufe.edu.cn/",
+    source_label: "学校官网 · 图书馆"
   },
   {
     id: "kb-wechat",
@@ -183,7 +192,9 @@ export const KB_ENTRIES = [
     title_en: "How do I choose courses and see my timetable?",
     body_zh: "交换生 / 汉语进修生 / 语言项目学生：到 CIE 学生事务办公室（光华博学二舍 201）领课表、提交选课确认表，有一周试听调整时间。学位生：登录融合门户 ehall.swufe.edu.cn 进入本科新教务系统，按初选、复选、补改选三阶段选课，在「学生个人课表」查看课程、教师、教室。学位生还要到光华 211 办公室参加中文分班测试。交换生按 201 室赵伟老师（028-8735 5173）的通知签字确认。",
     body_en: "Exchange, Chinese-language and language-program students: collect the timetable and submit the course confirmation form at the CIE Student Affairs Office (Boxue Dorm 2, Guanghua, Room 201); you have one week to try courses. Degree-seeking students: log in to ehall.swufe.edu.cn, enter the undergraduate academic system, and select courses in the initial, second and add/drop rounds. Check courses, instructors and rooms under \"Student Timetable\". Degree-seeking students also take the Chinese placement test at Room 211, Guanghua. Exchange students sign the final list as instructed by Ms. ZHAO Wei (Room 201, 028-8735 5173).",
-    tags: ["course selection", "select courses", "timetable", "schedule", "选课", "课表", "课程", "分班测试", "教务系统", "course", "select", "ehall", "教务"]
+    tags: ["course selection", "select courses", "timetable", "schedule", "选课", "课表", "课程", "分班测试", "教务系统", "course", "select", "ehall", "教务"],
+    source_url: "https://ehall.swufe.edu.cn/",
+    source_label: "学校官网 · 融合门户"
   },
   {
     id: "kb-wifi",
@@ -215,7 +226,9 @@ export const KB_ENTRIES = [
     title_en: "My Chinese is not good. How can I get help?",
     body_zh: "可以用 DeepL 或谷歌翻译辅助。课堂问题直接联系授课老师；到光华校区博学二舍 CIE 国际教育学院办公室（201/206），老师可以提供英文协助。",
     body_en: "Use DeepL or Google Translate for support. For course questions, contact your instructor directly. At the CIE International Education College office in Boxue Dorm 2, Guanghua (rooms 201/206), staff can help in English.",
-    tags: ["language help", "english support", "translation", "中文不好", "中文水平不够", "办事困难", "听不懂", "翻译", "英文协助", "语言", "不会中文", "language", "english", "help", "中文", "水平", "办事", "英语", "协助"]
+    tags: ["language help", "english support", "translation", "中文不好", "中文水平不够", "办事困难", "听不懂", "翻译", "英文协助", "语言", "不会中文", "language", "english", "help", "中文", "水平", "办事", "英语", "协助"],
+    source_url: "https://international.swufe.edu.cn/",
+    source_label: "学校官网 · 国际教育学院"
   }
 ]
 

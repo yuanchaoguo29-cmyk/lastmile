@@ -105,56 +105,6 @@
   gap: 16px;
 }
 
-.lm-counselor-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: var(--ink);
-  min-width: 0;
-}
-
-.lm-counselor-brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: 1px solid rgba(61, 220, 151, 0.55);
-  background: rgba(61, 220, 151, 0.12);
-  color: var(--mint);
-  font-size: 14px;
-  line-height: 24px;
-  text-align: center;
-  flex: 0 0 auto;
-}
-
-.lm-counselor-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.lm-counselor-brand-name {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.lm-counselor-brand-sub {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-
-.lm-counselor-top-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* logo 右边的小入口：问答台。和顶栏其他控件同一套字号/描边，不做成大按钮 */
 .lm-counselor-top-left {
   display: flex;
   align-items: center;
@@ -162,25 +112,64 @@
   min-width: 0;
 }
 
-.lm-counselor-quicklink {
-  flex: 0 0 auto;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+/* ---------- 1.1 顶栏同级导航（工作站 / 问答台共用，见 counselor/NavTabs.jsx） ----------
+   两个 nav 项是同一套 .lm-nav-item：font-size / padding / min-height 完全一致，
+   min-height 40px 同时满足「视觉高度 ≥32px」与「命中区 ≥40px」。
+   当前页 = 薄荷色文字 + 2px 薄荷色下划线；非当前页保留同宽透明下划线，切换时不跳动。 */
+
+.lm-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lm-nav-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-decoration: none;
   white-space: nowrap;
-  cursor: pointer;
+  min-width: 0;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
-.lm-counselor-quicklink:hover {
+.lm-nav-item:hover {
+  color: var(--ink);
+  border-bottom-color: rgba(143, 163, 191, 0.45);
+}
+
+.lm-nav-item.is-current {
   color: var(--mint);
-  border-color: rgba(61, 220, 151, 0.5);
-  background: rgba(61, 220, 151, 0.07);
+  border-bottom-color: var(--mint);
+}
+
+.lm-nav-label {
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lm-nav-brand-mini {
+  display: none;
+}
+
+.lm-counselor-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .lm-counselor-clock {
@@ -2301,10 +2290,6 @@
     min-height: 58px;
   }
 
-  .lm-counselor-brand-name {
-    font-size: 14px;
-  }
-
   .lm-counselor-clock {
     display: none;
   }
@@ -2431,27 +2416,25 @@
 }
 
 @media (max-width: 520px) {
-  .lm-counselor-brand-sub {
-    letter-spacing: 0.1em;
-  }
-
-  /* 顶栏挤在一起时：品牌名让位（省略号），问答台入口保留但收窄 */
+  /* 顶栏挤在一起时只缩品牌：LastMile → LM；问答台保持文字，两个 nav 项仍同字号同高 */
   .lm-counselor-top-left {
-    gap: 8px;
+    gap: 4px;
   }
 
-  .lm-counselor-brand-text {
-    min-width: 0;
+  .lm-nav {
+    gap: 0;
   }
 
-  .lm-counselor-brand-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .lm-nav-item {
+    padding: 0 10px;
   }
 
-  .lm-counselor-quicklink {
-    padding: 4px 8px;
-    font-size: 11px;
+  .lm-nav-brand-full {
+    display: none;
+  }
+
+  .lm-nav-brand-mini {
+    display: inline;
   }
 
   .lm-counselor-keydot {

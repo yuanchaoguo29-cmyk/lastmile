@@ -7,10 +7,13 @@
  */
 
 import express, { Router } from 'express'
-import { repo } from './repo.js'
+import { repo, safeSourceUrl } from './repo.js'
 import * as pipeline from './pipeline.js'
 import * as library from './library.js'
 import { seedQa } from './seed.js'
+
+/** 条目没配链接文案时的兜底（契约 v3.1：官网原文链接） */
+const DEFAULT_SOURCE_LABEL = '学校官网'
 
 /* 失败统一出口：HTTP 4xx/5xx + {error:{code,message}}（与 server/api.js 同一个形状） */
 function fail(res, status, code, message) {
@@ -61,6 +64,9 @@ const entryView = (e) => ({
   body_zh: str(e.body_zh),
   body_en: str(e.body_en),
   tags: Array.isArray(e.tags) ? e.tags : [],
+  /* 链接已经过 repo 的协议校验；没配就是 null */
+  source_url: e.source_url || null,
+  source_label: e.source_label || null,
   updated_at: e.updated_at || null
 })
 
@@ -247,12 +253,16 @@ export function createQaRouter({ requireCounselor } = {}) {
       if (!titleZh && !titleEn) {
         return fail(res, 400, 'INVALID_BODY', 'title_zh 和 title_en 至少要填一个')
       }
+      const sourceUrl = safeSourceUrl(body.source_url)
       const entry = repo.createKb({
         title_zh: titleZh,
         title_en: titleEn,
         body_zh: asText(body.body_zh),
         body_en: asText(body.body_en),
-        tags: Array.isArray(body.tags) ? body.tags : []
+        tags: Array.isArray(body.tags) ? body.tags : [],
+        /* 只收 http(s)：javascript: 之类在这里就被抹成 null */
+        source_url: sourceUrl,
+        source_label: asText(body.source_label) || (sourceUrl ? DEFAULT_SOURCE_LABEL : null)
       })
       console.log(`[qa] ${req.staff?.name || '辅导员'} 新增知识库条目 ${entry.id}：${titleZh || titleEn}`)
       res.json({ entry: entryView(entry) })
@@ -279,6 +289,14 @@ export function createQaRouter({ requireCounselor } = {}) {
               .map((v) => v.trim())
               .filter(Boolean)
       }
+      /* 官网链接：给了就重新校验（非法协议 = 清空），没给就不动 */
+      if (body.source_url !== undefined) {
+        patch.source_url = safeSourceUrl(body.source_url)
+        if (patch.source_url && body.source_label === undefined && !cur.source_label) {
+          patch.source_label = DEFAULT_SOURCE_LABEL
+        }
+      }
+      if (body.source_label !== undefined) patch.source_label = asText(body.source_label)
       const next = repo.updateKb(cur.id, patch)
       console.log(`[qa] ${req.staff?.name || '辅导员'} 修改知识库条目 ${cur.id}`)
       res.json({ entry: entryView(next) })

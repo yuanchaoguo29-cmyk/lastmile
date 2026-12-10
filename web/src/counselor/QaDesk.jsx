@@ -14,6 +14,7 @@ import {
   toLocalInput
 } from './helpers.js'
 import { Bar, Btn, Empty, ErrBar, Eyebrow, LangTag, Skel } from './ui.jsx'
+import NavTabs from './NavTabs.jsx'
 import '../styles/qa-desk.css'
 
 const KEY_LS = 'lm.counselor_key'
@@ -175,7 +176,13 @@ function authErrText(e) {
   return isAuthError(e) ? AUTH_TEXT : errText(e)
 }
 
-const EMPTY_FORM = { title_zh: '', title_en: '', body_zh: '', body_en: '' }
+const EMPTY_FORM = {
+  title_zh: '',
+  title_en: '',
+  body_zh: '',
+  body_en: '',
+  source_url: ''
+}
 
 /* 标题 + 正文各至少一种语言，才允许保存 */
 function formReady(f) {
@@ -192,6 +199,8 @@ function normEntry(e) {
     title_en: str(o.title_en),
     body_zh: str(o.body_zh || o.body),
     body_en: str(o.body_en),
+    source_url: str(o.source_url),
+    source_label: str(o.source_label),
     updated_at: str(o.updated_at || o.created_at)
   }
 }
@@ -318,6 +327,20 @@ function KbFields({ value, onChange, idPrefix = 'lm-qa-kb' }) {
   )
 }
 
+function GlobeIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M3 12h18M12 3c2.6 2.9 2.6 15.1 0 18M12 3c-2.6 2.9-2.6 15.1 0 18"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 function DocState({ doc }) {
   const s = str(doc.status).toLowerCase()
   const map = {
@@ -379,7 +402,8 @@ function KbPane({ docs }) {
         title_zh: e.title_zh,
         title_en: e.title_en,
         body_zh: e.body_zh,
-        body_en: e.body_en
+        body_en: e.body_en,
+        source_url: e.source_url || ''
       }
     })
     setFormErr('')
@@ -402,7 +426,9 @@ function KbPane({ docs }) {
       title_zh: sel.form.title_zh.trim(),
       title_en: sel.form.title_en.trim(),
       body_zh: sel.form.body_zh.trim(),
-      body_en: sel.form.body_en.trim()
+      body_en: sel.form.body_en.trim(),
+      /* 空串 = 清掉链接；非 http(s) 的由服务端再抹一次 */
+      source_url: str(sel.form.source_url).trim()
     }
     try {
       const out =
@@ -423,7 +449,9 @@ function KbPane({ docs }) {
           title_zh: saved.title_zh || body.title_zh,
           title_en: saved.title_en || body.title_en,
           body_zh: saved.body_zh || body.body_zh,
-          body_en: saved.body_en || body.body_en
+          body_en: saved.body_en || body.body_en,
+          /* 服务端可能把非法链接清成空，以返回值为准 */
+          source_url: saved.source_url
         }
       })
       setMsg(sel.mode === 'create' ? '已新建，学生下次问就能命中' : '已保存')
@@ -493,7 +521,19 @@ function KbPane({ docs }) {
                   onClick={() => openEdit(e)}
                 >
                   <span className="lm-qa-kbrow-top">
-                    <span className="lm-qa-kbrow-title">{e.title_zh || e.title_en || '（无标题）'}</span>
+                    <span className="lm-qa-kbrow-head">
+                      <span className="lm-qa-kbrow-title">{e.title_zh || e.title_en || '（无标题）'}</span>
+                      {e.source_url ? (
+                        <span
+                          className="lm-qa-kbrow-link"
+                          role="img"
+                          aria-label="已配官网链接"
+                          title={`已配官网链接：${e.source_url}`}
+                        >
+                          <GlobeIcon />
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="lm-qa-kbrow-time">{e.updated_at ? fmtDateTime(e.updated_at) : '—'}</span>
                   </span>
                   {e.title_zh && e.title_en ? (
@@ -535,6 +575,17 @@ function KbPane({ docs }) {
             </div>
 
             <KbFields value={sel.form} onChange={(form) => setSel({ ...sel, form })} />
+
+            <Field
+              id="lm-qa-kb-src"
+              label="官网链接 · 可空"
+              value={str(sel.form.source_url)}
+              placeholder="https://…（只接受 http / https）"
+              onChange={(v) => setSel({ ...sel, form: { ...sel.form, source_url: v } })}
+            />
+            <p className="lm-qa-hint">
+              填了链接，学生看到的回答卡片上会多一个「查看官网原文」；留空就不显示。
+            </p>
 
             {formErr ? (
               <p className="lm-qa-formerr" role="alert">
@@ -1212,13 +1263,10 @@ export default function QaDesk() {
   return (
     <div className="lm-root lm-counselor lm-qa">
       <header className="lm-counselor-top">
-        <div className="lm-counselor-top-in lm-qa-top-in">
-          <a className="lm-qa-back" href="#/c">
-            ← 返回工作站
-          </a>
-          <div className="lm-qa-top-title">
-            <span className="lm-qa-top-zh">问答台</span>
-            <span className="lm-qa-top-en">Q&amp;A DESK</span>
+        <div className="lm-counselor-top-in">
+          {/* 和工作站同一套同级 nav：工作室 ｜ 问答台（当前） */}
+          <div className="lm-counselor-top-left">
+            <NavTabs page="ask" />
           </div>
           <div className="lm-qa-top-right">
             <span className="lm-qa-user" title="当前登录账号">

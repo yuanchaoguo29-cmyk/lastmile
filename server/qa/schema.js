@@ -7,14 +7,16 @@
 
 export const QA_DDL = `
 CREATE TABLE IF NOT EXISTS kb_entry (
-  id         TEXT PRIMARY KEY,
-  title_zh   TEXT,
-  title_en   TEXT,
-  body_zh    TEXT,
-  body_en    TEXT,
-  tags       TEXT,                                  -- JSON 数组（别名 + 关键词）
-  created_at TEXT,
-  updated_at TEXT
+  id           TEXT PRIMARY KEY,
+  title_zh     TEXT,
+  title_en     TEXT,
+  body_zh      TEXT,
+  body_en      TEXT,
+  tags         TEXT,                                -- JSON 数组（别名 + 关键词）
+  source_url   TEXT,                                -- 官网原文链接，只接受 http(s)
+  source_label TEXT,                                -- 链接文案，如「学校官网」
+  created_at   TEXT,
+  updated_at   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS doc (

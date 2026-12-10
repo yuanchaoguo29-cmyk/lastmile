@@ -24,7 +24,7 @@
 ## 2. 数据表（v3，加进 `docs/schema.sql` 与 `server/db.js` 迁移）
 
 ```sql
-kb_entry(id TEXT PK, title_zh, title_en, body_zh, body_en, tags, created_at, updated_at)
+kb_entry(id TEXT PK, title_zh, title_en, body_zh, body_en, tags, source_url, source_label, created_at, updated_at)
 doc(id TEXT PK, filename, mime, bytes INTEGER, status, text_len INTEGER, uploaded_at)
 doc_chunk(id TEXT PK, doc_id, idx INTEGER, text)
 unresolved(id TEXT PK, question, lang, count INTEGER, first_at, last_at, status)  -- status: open|resolved|ignored
@@ -33,13 +33,18 @@ task(id TEXT PK, title_zh, title_en, body_zh, body_en, due_at, sort INTEGER, act
 task_progress(student_id, task_id, done_at, PRIMARY KEY(student_id, task_id))
 ```
 
+> v3.1 增补（`source_url` / `source_label`）：知识库条目的「官网原文链接」。
+> `source_url` 只接受 `http://` / `https://`（其它协议一律当空，防 `javascript:` 注入）；
+> `source_label` 是链接文案，默认 `学校官网`。老库由 `server/db.js` 的迁移自动补列。
+
 ## 3. 接口
 
 ### 3.1 学生问答（公开）
 ```
 POST /api/qa/ask   { question, lang: "zh"|"en" }
-→ { ok, answer: { lang, text, source: "kb"|"doc"|"none", refs: [{title, excerpt}] }, unresolved: bool }
+→ { ok, answer: { lang, text, source: "kb"|"doc"|"none", refs: [{title, excerpt, url, url_label}] }, unresolved: bool }
 ```
+- `refs[].url` / `refs[].url_label`：命中知识库条目时来自该条目的 `source_url` / `source_label`，没配就是 `null`（文档片段一律 `null`）
 - 先过敏感词拦截（复用 `server/guard.js` 的红线逻辑，命中直接给「联系谁」）
 - 再 `search.js` 打分；命中阈值 → 用 `kb_entry` 回答
 - 否则 `rag.js` 在 `doc_chunk` 里检索；命中 → 用片段回答
@@ -56,8 +61,8 @@ POST /api/qa/tasks/extract (辅导员)       { doc_id } → { tasks: [...] }   /
 
 ### 3.3 知识库
 ```
-GET    /api/qa/kb?q=&limit=   (辅导员)  → { total, entries:[{id,title_zh,title_en,body_zh,body_en,updated_at}] }
-POST   /api/qa/kb            (辅导员)  { title_zh,title_en,body_zh,body_en,tags? } → { entry }
+GET    /api/qa/kb?q=&limit=   (辅导员)  → { total, entries:[{id,title_zh,title_en,body_zh,body_en,source_url,source_label,updated_at}] }
+POST   /api/qa/kb            (辅导员)  { title_zh,title_en,body_zh,body_en,tags?,source_url?,source_label? } → { entry }
 PATCH  /api/qa/kb/:id        (辅导员)  同上字段部分更新 → { entry }
 DELETE /api/qa/kb/:id        (辅导员)  → { ok }
 ```

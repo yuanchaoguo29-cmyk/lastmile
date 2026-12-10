@@ -462,6 +462,32 @@
   -webkit-box-orient: vertical;
 }
 
+/* 「查看官网原文 ↗」：只在条目配了 http(s) 链接时出现 */
+.lm-ask__ref-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 2px 0;
+  color: var(--lm-ask-accent);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.lm-ask__ref-link:hover {
+  color: var(--lm-ask-ink);
+}
+
+.lm-ask__ref-link-arrow {
+  font-size: 12.5px;
+  line-height: 1;
+}
+
 /* ---------- 未收录 ---------- */
 
 .lm-ask__miss {

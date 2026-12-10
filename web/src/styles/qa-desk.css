@@ -3,55 +3,11 @@
    新选择器一律 lm-qa-*；需要盖掉 counselor.css 的地方用双类名（.lm-counselor-x.lm-qa-y）提高优先级，
    不依赖两个样式表的加载顺序。 */
 
-/* ---------- 1. 顶栏：左返回 / 中标题 / 右账号 ---------- */
+/* ---------- 1. 顶栏：左侧同级 nav（见 counselor/NavTabs.jsx） / 右侧账号 ---------- */
 
-.lm-counselor-top-in.lm-qa-top-in {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-}
-
-.lm-qa-back {
-  justify-self: start;
-  color: var(--muted);
-  font-size: 12.5px;
-  text-decoration: none;
-  padding: 6px 10px 6px 0;
-  white-space: nowrap;
-  transition: color 0.15s;
-}
-
-.lm-qa-back:hover {
-  color: var(--mint);
-}
-
-.lm-qa-top-title {
-  justify-self: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.25;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.lm-qa-top-zh {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.lm-qa-top-en {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
+/* nav 本身与工作站共用 counselor.css 的 .lm-nav / .lm-nav-item，这里不加覆盖 */
 
 .lm-qa-top-right {
-  justify-self: end;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -222,6 +178,14 @@
   min-width: 0;
 }
 
+.lm-qa-kbrow-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .lm-qa-kbrow-title {
   min-width: 0;
   font-size: 14.5px;
@@ -230,6 +194,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 已配「官网链接」的条目：标题后一个小地球，鼠标悬停看完整地址 */
+.lm-qa-kbrow-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--mint);
+  opacity: 0.85;
 }
 
 .lm-qa-kbrow-time {
@@ -749,10 +722,6 @@
 }
 
 @media (max-width: 900px) {
-  .lm-qa-top-zh {
-    font-size: 15px;
-  }
-
   .lm-qa-user {
     max-width: 26vw;
   }
@@ -785,14 +754,6 @@
 }
 
 @media (max-width: 560px) {
-  .lm-qa-top-en {
-    display: none;
-  }
-
-  .lm-qa-back {
-    font-size: 12px;
-  }
-
   .lm-qa-toolbar .lm-counselor-btn {
     flex: 1 1 100%;
   }

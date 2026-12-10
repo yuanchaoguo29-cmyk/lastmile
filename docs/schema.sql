@@ -116,15 +116,19 @@ CREATE TABLE IF NOT EXISTS settings (
 -- ============================================================================
 
 -- 知识库条目：标题 + 正文各 zh/en 一份；tags 是 JSON 数组（别名 + 关键词，供检索打分）
+-- source_url 只存 http(s) 原文链接（服务端会校验，其它协议一律当空）；
+-- source_label 是链接文案，默认「学校官网」
 CREATE TABLE IF NOT EXISTS kb_entry (
-  id         TEXT PRIMARY KEY,
-  title_zh   TEXT,
-  title_en   TEXT,
-  body_zh    TEXT,
-  body_en    TEXT,
-  tags       TEXT,
-  created_at TEXT,
-  updated_at TEXT
+  id           TEXT PRIMARY KEY,
+  title_zh     TEXT,
+  title_en     TEXT,
+  body_zh      TEXT,
+  body_en      TEXT,
+  tags         TEXT,
+  source_url   TEXT,
+  source_label TEXT,
+  created_at   TEXT,
+  updated_at   TEXT
 );
 
 -- 上传的文档：只存元数据，正文在 doc_chunk（status=ready 才参与检索）

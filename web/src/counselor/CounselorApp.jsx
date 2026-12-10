@@ -18,6 +18,7 @@ import NoticeDetail from './NoticeDetail.jsx'
 import SettingsPanel from './SettingsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
 import AccountPanel from './AccountPanel.jsx'
+import NavTabs from './NavTabs.jsx'
 import { Btn, Eyebrow } from './ui.jsx'
 
 /* 登录态失效：优先看 HTTP 状态码（401/403），老服务端只给文案时才退回正则 */
@@ -330,26 +331,8 @@ export default function CounselorApp({ id }) {
       <header className="lm-counselor-top">
         <div className="lm-counselor-top-in">
           <div className="lm-counselor-top-left">
-            <a className="lm-counselor-brand" href="#/c">
-              <span className="lm-counselor-brand-mark" aria-hidden="true">
-                ✓
-              </span>
-              <span className="lm-counselor-brand-text">
-                <span className="lm-counselor-brand-name">最后一公里 · LastMile</span>
-                <span className="lm-counselor-brand-sub">COUNSELOR CONSOLE</span>
-              </span>
-            </a>
-
-            {/* 顶栏小入口：进问答台。不做成大按钮，和右边那排控件同一个语汇 */}
-            <button
-              type="button"
-              className="lm-counselor-quicklink"
-              onClick={() => {
-                location.hash = '#/c/ask'
-              }}
-            >
-              SWUFE30 问答台
-            </button>
+            {/* 品牌与「问答台」是同级 nav 项（同一套 .lm-nav-item），不再是一个小标签 */}
+            <NavTabs page="home" />
           </div>
 
           <div className="lm-counselor-top-right">
