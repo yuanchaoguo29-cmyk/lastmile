@@ -2412,6 +2412,22 @@ export function createApiRouter() {
 
   /** 学生卡片页全部数据（无答案）。
       请求的语种如果还没翻译过，这里当场生成一次并缓存，学生下次点就不用等。 */
+  /* 公开：最近一份已发布通知，给学生端「查看通知」入口用 */
+  r.get(
+    '/public/latest-notice',
+    wrap((req, res) => {
+      const all = repo.listNotices(null)
+      const n = all.find((x) => x.status === 'published')
+      res.setHeader('Cache-Control', 'no-store')
+      return res.json({
+        ok: true,
+        notice: n
+          ? { id: n.id, title_zh: n.title_zh, published_at: n.published_at, deadline_at: n.deadline_at }
+          : null
+      })
+    })
+  )
+
   r.get(
     '/student/notice/:id',
     wrap(async (req, res) => {

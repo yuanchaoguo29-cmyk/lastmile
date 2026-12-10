@@ -4,24 +4,12 @@
 /* 语言标签：只用于标签，不用于正文（正文走服务端翻译） */
 export const LANG_LABEL = {
   zh: '中文',
-  en: 'EN',
-  ru: 'RU',
-  vi: 'VI',
-  th: 'TH',
-  id: 'ID',
-  my: 'MY',
-  fr: 'FR'
+  en: 'EN'
 }
 
 export const LANG_FULL = {
   zh: '中文',
-  en: 'English',
-  ru: 'Русский',
-  vi: 'Tiếng Việt',
-  th: 'ไทย',
-  id: 'Bahasa Indonesia',
-  my: 'မြန်မာ',
-  fr: 'Français'
+  en: 'English'
 }
 
 /* 学生回执状态。服务端只会有这四种。 */

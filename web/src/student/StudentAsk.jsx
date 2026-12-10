@@ -296,7 +296,25 @@ function IconBubble({ size = 22 }) {
 export default function StudentAsk() {
   const lang = useMemo(() => pickLang(), [])
   const [sid] = useState(() => ensureSid())
-  const [noticeId] = useState(() => latestNoticeId())
+  const [noticeId, setNoticeId] = useState(() => latestNoticeId())
+  /* 公开接口优先；本地缓存只是兜底，保证第一次进站的学生也能看到「查看通知」 */
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const r = await fetch('/api/public/latest-notice', { headers: { Accept: 'application/json' } })
+        if (!r.ok) return
+        const j = await r.json()
+        const id = String((j && j.notice && j.notice.id) || '')
+        if (alive && /^[A-Za-z0-9_-]{1,64}$/.test(id)) setNoticeId(id)
+      } catch {
+        /* 拿不到就沿用本地缓存 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const [draft, setDraft] = useState('')
   const [turns, setTurns] = useState([])
