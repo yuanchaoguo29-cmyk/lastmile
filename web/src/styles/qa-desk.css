@@ -1092,3 +1092,64 @@
     gap: 8px;
   }
 }
+
+
+/* ---------- ≤900px：条目编辑器变底部抽屉 ---------- */
+
+@media (max-width: 900px) {
+  /* 双列网格退回单列，否则 400px 侧栏把页面撑出视口 */
+  .lm-qa-kb.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lm-qa-side {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 95;
+    margin: 0;
+    max-height: 88dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--navy-800);
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -20px 44px rgba(0, 0, 0, 0.55);
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* 标题栏固定，滚动时关闭按钮始终可点 */
+  .lm-qa-side-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: -14px -14px 10px;
+    padding: 14px 14px 10px;
+    background: var(--navy-800);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lm-qa-side-x {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+  }
+
+  /* 抽屉打开时锁住背景滚动 */
+  body:has(.lm-qa-side) {
+    overflow: hidden;
+  }
+
+  /* 输入框在抽屉里也用 16px，避免聚焦再次放大 */
+  .lm-qa-side input,
+  .lm-qa-side textarea,
+  .lm-qa-side select {
+    font-size: 16px;
+  }
+}
