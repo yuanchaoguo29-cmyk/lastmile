@@ -7,11 +7,21 @@
  */
 
 import express, { Router } from 'express'
+import fs from 'node:fs'
+import path from 'node:path'
 import { repo, safeSourceUrl } from './repo.js'
 import * as pipeline from './pipeline.js'
 import * as library from './library.js'
 import { seedQa } from './seed.js'
-import { saveUpload, sendStoredFile, UploadError } from '../uploads.js'
+import { saveUpload, sendStoredFile, resolveUploadPath, UploadError } from '../uploads.js'
+
+/** 转义，避免文件名/正文里的尖括号破坏预览页 */
+const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 
 /** 条目没配链接文案时的兜底（契约 v3.1：官网原文链接） */
 const DEFAULT_SOURCE_LABEL = '学校官网'
@@ -80,7 +90,7 @@ const docView = (d) => ({
   status: d.status,
   text_len: Number(d.text_len) || 0,
   has_file: Boolean(d.storage_key),
-  url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/file` : null,
+  url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/preview` : null,
   uploaded_at: d.uploaded_at
 })
 
@@ -147,10 +157,59 @@ export function createQaRouter({ requireCounselor } = {}) {
           bytes: Number(d.bytes) || 0,
           text_len: Number(d.text_len) || 0,
           has_file: Boolean(d.storage_key),
-          url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/file` : null,
+          url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/preview` : null,
           uploaded_at: d.uploaded_at
         }))
       res.json({ documents: docs })
+    })
+  )
+
+  /** 在线预览：DOCX 转成 HTML（浏览器不认 Word），其余走内联让浏览器原生渲染 */
+  r.get(
+    '/documents/:id/preview',
+    wrap(async (req, res) => {
+      const doc = repo.getDoc(req.params.id)
+      if (!doc || !doc.storage_key) {
+        return fail(res, 404, 'FILE_NOT_FOUND', '这份原文件不存在（可能是升级前上传的旧资料，建议重新上传一次）')
+      }
+      const ext = path.extname(String(doc.filename || doc.storage_key || '')).toLowerCase()
+      if (ext !== '.docx') {
+        return sendStoredFile(res, {
+          storageKey: doc.storage_key,
+          downloadName: doc.filename,
+          mime: doc.mime,
+          forceDownload: false
+        })
+      }
+      let body = ''
+      try {
+        const mod = await import('mammoth')
+        const m = mod.default && mod.default.convertToHtml ? mod.default : mod
+        const buf = fs.readFileSync(resolveUploadPath(doc.storage_key))
+        const out = await m.convertToHtml({ buffer: buf })
+        body = out?.value || ''
+      } catch (e) {
+        return fail(res, 415, 'PREVIEW_FAILED', `这份 Word 预览不了：${e?.message || e}`)
+      }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      return res.send(
+        '<!doctype html><html lang="zh"><head><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+          '<title>' +
+          esc(doc.filename) +
+          '</title><style>' +
+          'body{margin:0;padding:28px 20px;background:#0b1220;color:#e8eef8;' +
+          'font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}' +
+          'article{max-width:760px;margin:0 auto}' +
+          'h1,h2,h3{line-height:1.35;margin:1.4em 0 .6em}h1{font-size:22px}h2{font-size:18px}h3{font-size:16px}' +
+          'p{margin:.7em 0}ul,ol{padding-left:1.4em}table{border-collapse:collapse;width:100%;margin:1em 0}' +
+          'td,th{border:1px solid rgba(255,255,255,.14);padding:8px 10px;text-align:left}' +
+          'img{max-width:100%;height:auto}a{color:#3ddc97}' +
+          '</style></head><body><article>' +
+          body +
+          '</article></body></html>'
+      )
     })
   )
 
