@@ -707,6 +707,8 @@ function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
 
       <LoadErr err={err || docsErr} auth={auth || docsAuth} onRetry={() => { reload(); reloadDocs() }} />
 
+      {/* 条目与原文件：平级的左右两块 */}
+      <div className="lm-qa-libgrid">
       {/* 手动条目 + 侧边编辑 */}
       <div className={`lm-qa-kb${sel ? ' is-split' : ''}`}>
         <div className="lm-qa-kb-main">
@@ -913,6 +915,7 @@ function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
           </p>
         )}
       </section>
+      </div>
 
       <TasksSection docs={docs} />
     </div>

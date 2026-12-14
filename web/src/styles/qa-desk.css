@@ -861,3 +861,76 @@
     max-width: none;
   }
 }
+
+
+/* ---------- 资料库双栏：条目 / 原文件 平级 ---------- */
+
+.lm-qa-libgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* 打开条目编辑器时（条目区内部变三栏），退回单栏避免挤压 */
+.lm-qa-libgrid:has(.lm-qa-kb.is-split) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1180px) {
+  .lm-qa-libgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 原文件区：与条目区同款卡片，加一道薄荷竖线标示「同样是主角」 */
+.lm-qa-docssec {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 2px solid var(--mint);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.lm-qa-docssec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.lm-qa-docssec-head .lm-counselor-eyebrow {
+  color: var(--mint);
+}
+
+/* 文件名当标题用，别缩成小字 */
+.lm-qa-docssec .lm-qa-flink {
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.lm-qa-docssec .lm-qa-fname {
+  font-size: 14.5px;
+}
+
+.lm-qa-docssec .lm-counselor-table-wrap {
+  border-radius: 10px;
+}
+
+/* 文件行更有呼吸感，和条目行等高 */
+.lm-qa-docssec .lm-counselor-table tbody td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+/* 空状态给个可点的边，别只丢一行灰字 */
+.lm-qa-docssec > .lm-qa-hint {
+  display: block;
+  padding: 14px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  text-align: center;
+}
