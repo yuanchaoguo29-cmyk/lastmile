@@ -44,6 +44,20 @@ export function normalizeLang(lang) {
   return l === 'en' ? 'en' : 'zh'
 }
 
+/** 中日韩字符：一个都不出现 = 英文提问（见 detectQuestionLang） */
+const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/
+
+/**
+ * 提问语言优先于浏览器语言。
+ * 问题里不含任何中日韩字符时强制 en；含中文/日文/韩文时沿用传入的 lang
+ * （中文浏览器里用英文提问 → 必须用英文作答，而不是回中文母版）。
+ */
+export function detectQuestionLang(question, lang = 'zh') {
+  const q = asText(question)
+  if (!q.trim()) return normalizeLang(lang)
+  return CJK_RE.test(q) ? normalizeLang(lang) : 'en'
+}
+
 /** 按语言取字段，缺了就回退另一种语言（知识库经常只填了一边） */
 function pick(entry, base, lang) {
   const zh = asText(entry[`${base}_zh`])
@@ -80,16 +94,19 @@ export function findKbHit(question, entries) {
  * @returns {{ok:true, answer:{lang,text,source,refs,guard?,refusal?}, unresolved:boolean, guard?:object, topScore?:number}}
  */
 export function answer(question, lang = 'zh') {
-  const L = normalizeLang(lang)
   const q = asText(question).replace(/\s+/g, ' ').trim().slice(0, MAX_QUESTION)
 
   if (!q) {
+    const L = normalizeLang(lang)
     return {
       ok: true,
       answer: { lang: L, text: NOTE.empty[L], source: 'none', refs: [], results: [] },
       unresolved: false
     }
   }
+
+  // 浏览器语言只是默认值：问题本身没有中日韩字符 → 按英文作答
+  const L = detectQuestionLang(q, lang)
 
   // 个人数据：不检索、不回答，直接记一条未收录
   if (PRIVATE_RE.test(q)) {

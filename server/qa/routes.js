@@ -164,6 +164,40 @@ export function createQaRouter({ requireCounselor } = {}) {
     })
   )
 
+  /**
+   * 学生端公开：可浏览的知识库。
+   * 条目只吐契约列出的 8 个字段（tags / images / created_at 一律不出这个门）；
+   * 文档沿用 /public/documents 的同一套字段与预览 URL。
+   */
+  r.get(
+    '/public/library',
+    wrap((req, res) => {
+      const { entries } = repo.listKb({ limit: 500 })
+      res.json({
+        entries: entries.map((e) => ({
+          id: e.id,
+          title_zh: str(e.title_zh),
+          title_en: str(e.title_en),
+          body_zh: str(e.body_zh),
+          body_en: str(e.body_en),
+          source_url: e.source_url || null,
+          source_label: e.source_label || null,
+          updated_at: e.updated_at || null
+        })),
+        documents: repo
+          .listDocs()
+          .filter((d) => d.status === 'ready')
+          .map((d) => ({
+            id: d.id,
+            filename: d.filename,
+            mime: d.mime,
+            bytes: Number(d.bytes) || 0,
+            url: d.storage_key ? `/api/qa/documents/${encodeURIComponent(d.id)}/preview` : null
+          }))
+      })
+    })
+  )
+
   /** 在线预览：DOCX 转成 HTML（浏览器不认 Word），其余走内联让浏览器原生渲染 */
   r.get(
     '/documents/:id/preview',

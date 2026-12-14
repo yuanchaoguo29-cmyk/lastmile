@@ -20,6 +20,8 @@ const LANG_KEY = 'lm.lang'
 const ASK_TIMEOUT_MS = 30000
 const MAX_Q = 300
 const NOTE_MS = 4000
+/* 知识库卡片摘要：一行，最多 60 字（点开抽屉才看全文） */
+const KB_SUMMARY_MAX = 60
 
 /* 示例问题：点击直接发出去。英文刻意压短，390px 下两枚一行放得下。 */
 const EXAMPLES = [
@@ -43,9 +45,14 @@ function fmtBytesAsk(n) {
   return `${(v / 1024 / 1024).toFixed(1)} MB`
 }
 
-function ResultCard({ item }) {
+function ResultCard({ item, lang = 'zh' }) {
   const [expanded, setExpanded] = useState(false)
-  const body = String(item.text || '').trim()
+  const isEn = lang === 'en'
+  /* 正文语言由 answer.lang 决定（服务端已按它挑好 text）；
+     这里再做一层兜底，绝不写死中文正文。 */
+  const body = String(
+    (isEn ? item.text_en || item.text : item.text_zh || item.text) || ''
+  ).trim()
   const isLong = body.length > 260
   const shown = isLong && !expanded ? `${body.slice(0, 260)}…` : body
   const isDoc = item.kind === 'doc'
@@ -283,6 +290,26 @@ function fmtDue(iso, lang) {
   }
 }
 
+/* 知识库条目的当前语言：有就用自己的，没有就回退另一种（和 pipeline 一致） */
+function pickZhEn(zh, en, lang) {
+  const z = String(zh || '').trim()
+  const e = String(en || '').trim()
+  return lang === 'en' ? e || z : z || e
+}
+
+/* 卡片摘要：压掉换行，最多 max 字，超了加省略号（CSS 再做单行省略） */
+function oneLine(text, max = KB_SUMMARY_MAX) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!t) return ''
+  return t.length > max ? `${t.slice(0, max)}…` : t
+}
+
+/* 外链只认 http(s)，和 pipeline 的 safeSourceUrl 同一条红线 */
+function safeHttpUrl(value) {
+  const s = String(value || '').trim()
+  return /^https?:\/\//i.test(s) ? s : ''
+}
+
 /* 未收录时给一句「换个问法」的建议：拿示例问题里下一条，别跟刚才那条重复 */
 function suggestFor(question) {
   const q = String(question || '')
@@ -369,6 +396,26 @@ function IconBubble({ size = 22 }) {
   )
 }
 
+/* 抽屉右上角的关闭：44×44 命中区，图标视觉 18 */
+function IconClose({ size = 18 }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 6l12 12" />
+      <path d="M18 6L6 18" />
+    </svg>
+  )
+}
+
 /* ---------- 页面 ---------- */
 
 export default function StudentAsk() {
@@ -411,8 +458,15 @@ export default function StudentAsk() {
   const [docsState, setDocsState] = useState('loading') // loading | ready | error
   const [docsOpen, setDocsOpen] = useState(true)
 
+  /* 可浏览的知识库：条目列表 + 点开后的底部抽屉 */
+  const [kbEntries, setKbEntries] = useState([])
+  const [kbState, setKbState] = useState('loading') // loading | ready | error
+  const [kbOpen, setKbOpen] = useState(true)
+  const [kbPicked, setKbPicked] = useState(null)
+
   const inputRef = useRef(null)
   const threadRef = useRef(null)
+  const kbCloseRef = useRef(null)
   const atBottomRef = useRef(true)
   const composingRef = useRef(false)
   const busyRef = useRef(false)
@@ -496,6 +550,8 @@ export default function StudentAsk() {
 
         const answer = data && data.answer && typeof data.answer === 'object' ? data.answer : {}
         const text = String(answer.text || '').trim()
+        /* 作答语言由服务端按「提问语言」判定；卡片正文按它渲染 */
+        const answerLang = String(answer.lang || '').toLowerCase() === 'en' ? 'en' : 'zh'
         let source =
           answer.source === 'kb' || answer.source === 'doc' || answer.source === 'none'
             ? answer.source
@@ -536,6 +592,7 @@ export default function StudentAsk() {
         const unresolved = Boolean(data && data.unresolved) || source === 'none'
         patchTurn(id, {
           status: 'done',
+          lang: answerLang,
           text,
           source,
           refs,
@@ -643,10 +700,57 @@ export default function StudentAsk() {
     }
   }, [])
 
+  /* 知识库：公开接口，不用登录；只取契约给的 8 个字段 */
+  const loadLibrary = useCallback(async () => {
+    setKbState('loading')
+    try {
+      const data = await requestJSON('/api/qa/public/library')
+      if (!mountedRef.current) return
+      const list = data && Array.isArray(data.entries) ? data.entries : []
+      setKbEntries(
+        list
+          .filter((e) => e && e.id && (String(e.title_zh || '').trim() || String(e.title_en || '').trim()))
+          .map((e) => ({
+            id: String(e.id),
+            title_zh: String(e.title_zh || '').trim(),
+            title_en: String(e.title_en || '').trim(),
+            body_zh: String(e.body_zh || ''),
+            body_en: String(e.body_en || ''),
+            source_url: safeHttpUrl(e.source_url),
+            source_label: String(e.source_label || '').trim(),
+            updated_at: String(e.updated_at || '').trim()
+          }))
+      )
+      setKbState('ready')
+    } catch {
+      if (!mountedRef.current) return
+      setKbState('error')
+    }
+  }, [])
+
+  const closeKb = useCallback(() => setKbPicked(null), [])
+
   useEffect(() => {
     loadTasks()
     loadDocs()
-  }, [loadTasks, loadDocs])
+    loadLibrary()
+  }, [loadTasks, loadDocs, loadLibrary])
+
+  /* 抽屉打开时：Esc 关闭 + 锁住页面滚动 + 焦点落在关闭按钮上 */
+  useEffect(() => {
+    if (!kbPicked) return undefined
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') setKbPicked(null)
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.addEventListener('keydown', onKeyDown)
+    if (kbCloseRef.current) kbCloseRef.current.focus()
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = prevOverflow
+    }
+  }, [kbPicked])
 
   const toggleTask = useCallback(
     async (taskId) => {
@@ -705,6 +809,12 @@ export default function StudentAsk() {
         : total
           ? '— / ' + total
           : '—'
+
+  /* 抽屉内容：当前语言优先，另一种语言只当小字副标题 */
+  const kbPickedTitle = kbPicked ? pickZhEn(kbPicked.title_zh, kbPicked.title_en, lang) : ''
+  const kbPickedAlt = kbPicked ? (lang === 'en' ? kbPicked.title_zh : kbPicked.title_en) : ''
+  const kbPickedBody = kbPicked ? pickZhEn(kbPicked.body_zh, kbPicked.body_en, lang) : ''
+  const kbPickedWhen = kbPicked ? fmtDue(kbPicked.updated_at, lang) : ''
 
   /* ---------- 渲染 ---------- */
 
@@ -850,7 +960,7 @@ export default function StudentAsk() {
                         {turn.results && turn.results.length ? (
                           <ul className="lm-ask__results" aria-label="检索结果 / Results">
                             {turn.results.map((item, idx) => (
-                              <ResultCard key={item.id || String(idx)} item={item} />
+                              <ResultCard key={item.id || String(idx)} item={item} lang={turn.lang || 'zh'} />
                             ))}
                           </ul>
                         ) : (
@@ -913,7 +1023,79 @@ export default function StudentAsk() {
           </div>
         </section>
 
-        {/* ---------- 2. 资料库原文件（全部公开文件） ---------- */}
+        {/* ---------- 2. 知识库（可浏览；点卡片看全文） ---------- */}
+        <section className={'lm-ask__kb' + (kbOpen ? ' is-open' : '')} aria-label="知识库 / Knowledge base">
+          <h2 className="lm-ask__sr">知识库 / Knowledge base</h2>
+          <button
+            type="button"
+            className="lm-ask__kb-head"
+            aria-expanded={kbOpen}
+            onClick={() => setKbOpen((v) => !v)}
+          >
+            <span className="lm-ask__kb-titles">
+              <span className="lm-ask__kb-zh">知识库</span>
+              <span className="lm-ask__kb-en">Knowledge base</span>
+            </span>
+            <span className="lm-ask__count">
+              {kbState === 'loading' ? '…' : kbEntries.length ? `${kbEntries.length} 条` : '0'}
+            </span>
+            <IconChevron />
+          </button>
+
+          {kbOpen ? (
+            <div className="lm-ask__kb-body">
+              {kbState === 'loading' ? (
+                <div className="lm-ask__sk" aria-hidden="true">
+                  <span className="lm-ask__sk-row" />
+                  <span className="lm-ask__sk-row" />
+                  <span className="lm-ask__sk-row" />
+                </div>
+              ) : null}
+
+              {kbState === 'error' ? (
+                <div className="lm-ask__tasks-state">
+                  <p className="lm-ask__tasks-err">知识库没加载出来。</p>
+                  <p className="lm-ask__tasks-err-en">Could not load the library.</p>
+                  <button type="button" className="lm-ask__retry" onClick={loadLibrary}>
+                    重试<span className="lm-ask__retry-en">Retry</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {kbState === 'ready' && !kbEntries.length ? (
+                <p className="lm-ask__tasks-empty">
+                  老师还没补充知识库条目。
+                  <span className="lm-ask__tasks-empty-en">No entries yet.</span>
+                </p>
+              ) : null}
+
+              {kbState === 'ready' && kbEntries.length ? (
+                <ul className="lm-ask__kblist" aria-label="知识库条目 / Library entries">
+                  {kbEntries.map((entry) => {
+                    const title = pickZhEn(entry.title_zh, entry.title_en, lang)
+                    const summary = oneLine(pickZhEn(entry.body_zh, entry.body_en, lang))
+                    return (
+                      <li className="lm-ask__kbitem" key={entry.id}>
+                        <button
+                          type="button"
+                          className="lm-ask__kbc"
+                          onClick={() => setKbPicked(entry)}
+                          aria-haspopup="dialog"
+                          aria-label={title + (summary ? '：' + summary : '')}
+                        >
+                          <span className="lm-ask__kbtitle">{title}</span>
+                          {summary ? <span className="lm-ask__kbsum">{summary}</span> : null}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        {/* ---------- 3. 资料库原文件（全部公开文件） ---------- */}
         <section className={'lm-ask__tasks lm-ask__docs' + (docsOpen ? ' is-open' : '')}>
           <h2 className="lm-ask__sr">资料原文件 / Library files</h2>
           <button
@@ -991,7 +1173,7 @@ export default function StudentAsk() {
           ) : null}
         </section>
 
-        {/* ---------- 3. 入学待办 ---------- */}
+        {/* ---------- 4. 入学待办 ---------- */}
         <section className={'lm-ask__tasks' + (open ? ' is-open' : '')}>
           <h2 className="lm-ask__sr">入学待办 / Onboarding checklist</h2>
           <button
@@ -1100,7 +1282,7 @@ export default function StudentAsk() {
           ) : null}
         </section>
 
-        {/* ---------- 3. 底部小链接 ---------- */}
+        {/* ---------- 5. 底部小链接 ---------- */}
         {noticeId ? (
           <p className="lm-ask__foot">
             <a className="lm-ask__foot-link" href={'#/s/' + encodeURIComponent(noticeId)}>
@@ -1109,6 +1291,67 @@ export default function StudentAsk() {
           </p>
         ) : null}
       </main>
+
+      {/* ---------- 知识库条目抽屉（底部弹窗，最高 85dvh，内部滚动） ---------- */}
+      {kbPicked ? (
+        <div
+          className="lm-ask__kbmask"
+          role="presentation"
+          onClick={closeKb}
+        >
+          <div
+            className="lm-ask__kbsheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lm-ask-kb-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="lm-ask__kbsheet-head">
+              <h2 className="lm-ask__kbtitle" id="lm-ask-kb-title">
+                {kbPickedTitle}
+              </h2>
+              <button
+                ref={kbCloseRef}
+                type="button"
+                className="lm-ask__kbclose"
+                onClick={closeKb}
+                aria-label="关闭 / Close"
+              >
+                <IconClose />
+              </button>
+            </div>
+            <div className="lm-ask__kbsheet-body">
+              {kbPickedAlt ? <p className="lm-ask__kbalt">{kbPickedAlt}</p> : null}
+              {kbPickedBody ? (
+                <p className="lm-ask__kbtext">{kbPickedBody}</p>
+              ) : (
+                <p className="lm-ask__kbtext is-empty">这条还没有正文 / No details yet.</p>
+              )}
+              {kbPicked.source_url ? (
+                <a
+                  className="lm-ask__kblink"
+                  href={kbPicked.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={kbPicked.source_label || '学校官网'}
+                >
+                  查看官网原文
+                  <span className="lm-ask__kblink-en">Official source</span>
+                  <span className="lm-ask__kblink-arrow" aria-hidden="true">
+                    ↗
+                  </span>
+                </a>
+              ) : null}
+              {kbPickedWhen ? (
+                <p className="lm-ask__kbmeta">
+                  更新于 {kbPickedWhen}
+                  <span className="lm-ask__kbmeta-en"> · Updated {kbPickedWhen}</span>
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
