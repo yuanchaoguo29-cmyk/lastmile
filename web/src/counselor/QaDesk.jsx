@@ -851,61 +851,40 @@ function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
             <Skel rows={3} />
           </div>
         ) : filteredDocs.length ? (
-          <div className="lm-counselor-table-wrap lm-qa-tablewrap">
-            <table className="lm-counselor-table">
-              <thead>
-                <tr>
-                  <th>文件（点击打开）</th>
-                  <th>大小</th>
-                  <th>抽取字数</th>
-                  <th>上传时间</th>
-                  <th aria-label="操作" />
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDocs.map((d) => (
-                  <tr key={d.id || d.filename}>
-                    <td>
-                      {d.url ? (
-                        <a
-                          className="lm-qa-fname lm-qa-flink"
-                          href={d.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={d.filename}
-                        >
-                          {d.filename}
-                        </a>
-                      ) : (
-                        <span className="lm-qa-fname" title={d.filename}>
-                          {d.filename}
-                        </span>
-                      )}
-                      <DocState doc={d} />
-                    </td>
-                    <td className="lm-counselor-mono is-dim">{bytesText(d.bytes)}</td>
-                    <td className="lm-counselor-mono">
-                      {d.text_len ? d.text_len.toLocaleString('zh-CN') : '—'}
-                    </td>
-                    <td className="lm-counselor-mono is-dim">
-                      {d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}
-                    </td>
-                    <td className="lm-qa-td-act">
-                      <button
-                        type="button"
-                        className="lm-counselor-iconbtn is-mini is-danger"
-                        title="删除这份文档"
-                        aria-label={`删除 ${d.filename}`}
-                        disabled={delDocId === d.id}
-                        onClick={() => onDeleteDoc(d)}
-                      >
-                        {delDocId === d.id ? '…' : '×'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="lm-qa-kblist">
+            {filteredDocs.map((d) => (
+              <div key={d.id || d.filename} className="lm-qa-kbrow is-file">
+                <a
+                  className="lm-qa-kbrow-top"
+                  href={d.url || undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`打开预览：${d.filename}`}
+                >
+                  <span className="lm-qa-kbrow-head">
+                    <span className="lm-qa-kbrow-title">{d.filename}</span>
+                    <DocState doc={d} />
+                  </span>
+                  <span className="lm-qa-kbrow-time">{d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}</span>
+                </a>
+                <span className="lm-qa-kbrow-body">
+                  {bytesText(d.bytes)}
+                  {d.text_len ? ` · 已抽取 ${d.text_len.toLocaleString('zh-CN')} 字` : ' · 未抽取文字'}
+                </span>
+                <span className="lm-qa-kbrow-actions">
+                  <button
+                    type="button"
+                    className="lm-counselor-iconbtn is-mini is-danger"
+                    title="删除这份文档"
+                    aria-label={`删除 ${d.filename}`}
+                    disabled={delDocId === d.id}
+                    onClick={() => onDeleteDoc(d)}
+                  >
+                    {delDocId === d.id ? '…' : '×'}
+                  </button>
+                </span>
+              </div>
+            ))}
           </div>
         ) : (
           <p className="lm-qa-hint">

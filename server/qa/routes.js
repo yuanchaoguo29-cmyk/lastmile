@@ -173,7 +173,61 @@ export function createQaRouter({ requireCounselor } = {}) {
         return fail(res, 404, 'FILE_NOT_FOUND', '这份原文件不存在（可能是升级前上传的旧资料，建议重新上传一次）')
       }
       const ext = path.extname(String(doc.filename || doc.storage_key || '')).toLowerCase()
-      if (ext !== '.docx') {
+      const mime = String(doc.mime || '').toLowerCase()
+      const asDocx = ext === '.docx' || mime.includes('wordprocessingml')
+      if (!asDocx) {
+        const INLINE = ['.pdf', '.txt', '.md', '.csv', '.json', '.log', '.png', '.jpg', '.jpeg', '.gif', '.webp']
+        if (INLINE.includes(ext)) {
+          return sendStoredFile(res, {
+            storageKey: doc.storage_key,
+            downloadName: doc.filename,
+            mime: doc.mime,
+            forceDownload: false
+          })
+        }
+        // 没有扩展名 / 少见扩展名：按内容判断，别直接丢给下载
+        try {
+          const buf = fs.readFileSync(resolveUploadPath(doc.storage_key))
+          const isZip = buf.length > 3 && buf[0] === 0x50 && buf[1] === 0x4b // PK → 可能是 docx/xlsx
+          if (isZip) {
+            const mod = await import('mammoth')
+            const m = mod.default && mod.default.convertToHtml ? mod.default : mod
+            const out = await m.convertToHtml({ buffer: buf })
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.setHeader('Cache-Control', 'no-store')
+            return res.send(
+              '<!doctype html><html lang="zh"><head><meta charset="utf-8">' +
+                '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+                esc(doc.filename) +
+                '</title><style>body{margin:0;padding:28px 20px;background:#0b1220;color:#e8eef8;' +
+                'font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}' +
+                'article{max-width:760px;margin:0 auto}h1,h2,h3{line-height:1.35;margin:1.4em 0 .6em}' +
+                'table{border-collapse:collapse;width:100%}td,th{border:1px solid rgba(255,255,255,.14);' +
+                'padding:8px 10px;text-align:left}img{max-width:100%;height:auto}</style></head>' +
+                '<body><article>' +
+                (out?.value || '<p>（这份文档没有可显示的正文）</p>') +
+                '</article></body></html>'
+            )
+          }
+          const text = buf.toString('utf8')
+          if (!text.includes('\u0000')) {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.setHeader('Cache-Control', 'no-store')
+            return res.send(
+              '<!doctype html><html lang="zh"><head><meta charset="utf-8">' +
+                '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+                esc(doc.filename) +
+                '</title><style>body{margin:0;padding:24px;background:#0b1220;color:#e8eef8;' +
+                'font:14.5px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC",monospace}' +
+                'pre{white-space:pre-wrap;word-break:break-word;max-width:900px;margin:0 auto}' +
+                '</style></head><body><pre>' +
+                esc(text) +
+                '</pre></body></html>'
+            )
+          }
+        } catch {
+          /* 读不出来就退回原文件路由 */
+        }
         return sendStoredFile(res, {
           storageKey: doc.storage_key,
           downloadName: doc.filename,
