@@ -1010,3 +1010,85 @@
   border-color: rgba(245, 181, 71, 0.45);
   background: rgba(245, 181, 71, 0.1);
 }
+
+
+/* ---------- 卡片等高：把删除按钮绝对定位，不再额外占一行 ---------- */
+
+.lm-qa-kbrow.is-file {
+  position: relative;
+  padding-right: 56px;
+}
+
+.lm-qa-kbrow.is-file .lm-qa-kbrow-actions {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lm-qa-kbrow.is-file .lm-qa-kbrow-actions .lm-counselor-iconbtn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- 移动端：统一尺寸 + 不自动缩放 ---------- */
+
+@media (max-width: 820px) {
+  /* iOS Safari 在输入框字号 < 16px 时会自动放大整页，这里统一抬到 16 */
+  .lm-counselor-input,
+  .lm-qa-search,
+  .lm-counselor-set-input,
+  .lm-roster-file,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* 两种卡片同高：短文件卡不再比条目卡矮一截 */
+  .lm-qa-kbrow,
+  .lm-qa-kbrow.is-file {
+    min-height: 96px;
+    padding: 13px 14px;
+    gap: 4px;
+  }
+
+  .lm-qa-kbrow.is-file {
+    padding-right: 58px;
+  }
+
+  .lm-qa-kbrow-title,
+  .lm-qa-kbrow.is-file .lm-qa-kbrow-title {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .lm-qa-kbrow-body,
+  .lm-qa-kbrow-en {
+    font-size: 13px;
+  }
+
+  .lm-qa-kbrow-time {
+    font-size: 12px;
+  }
+
+  /* 所有主要按钮的命中区 */
+  .lm-counselor-btn,
+  .lm-qa-toolbar .lm-counselor-btn,
+  .lm-counselor-set-tab,
+  .lm-nav-item {
+    min-height: 44px;
+  }
+
+  /* 上传按钮与新建按钮在窄屏各占一半，别叠成一行挤着 */
+  .lm-qa-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
