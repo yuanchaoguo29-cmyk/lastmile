@@ -854,22 +854,35 @@ function LibraryPane({ docs, docsLoading, docsErr, docsAuth, reloadDocs }) {
           <div className="lm-qa-kblist">
             {filteredDocs.map((d) => (
               <div key={d.id || d.filename} className="lm-qa-kbrow is-file">
-                <a
-                  className="lm-qa-kbrow-top"
-                  href={d.url || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={`打开预览：${d.filename}`}
-                >
-                  <span className="lm-qa-kbrow-head">
-                    <span className="lm-qa-kbrow-title">{d.filename}</span>
-                    <DocState doc={d} />
+                {d.url ? (
+                  <a
+                    className="lm-qa-kbrow-top"
+                    href={d.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={`打开预览：${d.filename}`}
+                  >
+                    <span className="lm-qa-kbrow-head">
+                      <span className="lm-qa-kbrow-title">{d.filename}</span>
+                      <DocState doc={d} />
+                    </span>
+                    <span className="lm-qa-kbrow-time">{d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}</span>
+                  </a>
+                ) : (
+                  <span className="lm-qa-kbrow-top is-missing">
+                    <span className="lm-qa-kbrow-head">
+                      <span className="lm-qa-kbrow-title">{d.filename}</span>
+                      <span className="lm-qa-doctag is-warn" title="这条记录没有保存原文件，无法预览或下载">
+                        原文件缺失
+                      </span>
+                    </span>
+                    <span className="lm-qa-kbrow-time">{d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}</span>
                   </span>
-                  <span className="lm-qa-kbrow-time">{d.uploaded_at ? fmtDateTime(d.uploaded_at) : '—'}</span>
-                </a>
+                )}
                 <span className="lm-qa-kbrow-body">
                   {bytesText(d.bytes)}
                   {d.text_len ? ` · 已抽取 ${d.text_len.toLocaleString('zh-CN')} 字` : ' · 未抽取文字'}
+                  {d.url ? '' : ' · 请删掉这一条后重新上传'}
                 </span>
                 <span className="lm-qa-kbrow-actions">
                   <button

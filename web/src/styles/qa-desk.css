@@ -993,3 +993,20 @@
     padding: 10px 10px 12px;
   }
 }
+
+
+/* 原文件缺失（老数据没有 storage_key）：明确提示，不要静默空白 */
+.lm-qa-kbrow.is-file .lm-qa-kbrow-top.is-missing {
+  cursor: not-allowed;
+}
+
+.lm-qa-kbrow.is-file .lm-qa-kbrow-top.is-missing .lm-qa-kbrow-title {
+  color: rgba(255, 255, 255, 0.55);
+  text-decoration: none;
+}
+
+.lm-qa-doctag.is-warn {
+  color: var(--amber, #f5b547);
+  border-color: rgba(245, 181, 71, 0.45);
+  background: rgba(245, 181, 71, 0.1);
+}
