@@ -1688,3 +1688,27 @@ a.lm-ask__docname:hover {
 .lm-ask__tasks.is-lead .lm-ask__bar-fill {
   background: var(--lm-ask-warn);
 }
+
+
+/* ---------- 顺序：标题区 → 待办 → 问答 → 知识库 → 原文件 ---------- */
+/* .lm-ask__page 已是 flex column，用 order 排，不用挪 DOM */
+
+.lm-ask__page > .lm-ask__hero {
+  order: 0;
+}
+
+.lm-ask__page > .lm-ask__tasks.is-lead {
+  order: 1;
+}
+
+.lm-ask__page > .lm-ask__desk {
+  order: 2;
+}
+
+.lm-ask__page > .lm-ask__kb {
+  order: 3;
+}
+
+.lm-ask__page > .lm-ask__docs {
+  order: 4;
+}
