@@ -125,7 +125,7 @@ export function createQaRouter({ requireCounselor } = {}) {
         return fail(res, 400, 'QUESTION_TOO_LONG', `问题最多 ${pipeline.MAX_QUESTION} 字，请精简一下。`)
       }
 
-      const out = pipeline.answer(question, req.body?.lang)
+      const out = pipeline.answer(question, req.body?.lang, { forceLang: Boolean(req.body?.force_lang) })
       res.json({
         ok: true,
         answer: out.answer,

@@ -93,7 +93,7 @@ export function findKbHit(question, entries) {
  * @param {string} lang zh | en
  * @returns {{ok:true, answer:{lang,text,source,refs,guard?,refusal?}, unresolved:boolean, guard?:object, topScore?:number}}
  */
-export function answer(question, lang = 'zh') {
+export function answer(question, lang = 'zh', options = {}) {
   const q = asText(question).replace(/\s+/g, ' ').trim().slice(0, MAX_QUESTION)
 
   if (!q) {
@@ -106,7 +106,7 @@ export function answer(question, lang = 'zh') {
   }
 
   // 浏览器语言只是默认值：问题本身没有中日韩字符 → 按英文作答
-  const L = detectQuestionLang(q, lang)
+  const L = options.forceLang ? normalizeLang(lang) : detectQuestionLang(q, lang)
 
   // 个人数据：不检索、不回答，直接记一条未收录
   if (PRIVATE_RE.test(q)) {

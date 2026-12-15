@@ -1596,3 +1596,47 @@ a.lm-ask__docname:hover {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* ---------- 中英切换 ---------- */
+
+.lm-ask__langsw {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 4px;
+  border: 1px solid var(--lm-ask-line, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lm-ask__langbtn {
+  min-width: 56px;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lm-ask-meta, rgba(255, 255, 255, 0.6));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.lm-ask__langbtn.is-on {
+  background: var(--lm-ask-accent, #3ddc97);
+  color: #06131f;
+}
+
+.lm-ask__langbtn:active {
+  opacity: 0.85;
+}
+
+.lm-ask__langbtn:focus-visible {
+  outline: 2px solid var(--lm-ask-accent, #3ddc97);
+  outline-offset: 2px;
+}

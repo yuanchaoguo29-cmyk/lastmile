@@ -129,6 +129,15 @@ const ERRORS = {
 
 /* ---------- 本机身份 / 语言 / 通知 ---------- */
 
+function savedLang() {
+  try {
+    const s = String(localStorage.getItem(LANG_KEY) || '').toLowerCase()
+    return s === 'zh' || s === 'en' ? s : ''
+  } catch {
+    return ''
+  }
+}
+
 function pickLang() {
   try {
     const saved = String(localStorage.getItem(LANG_KEY) || '').toLowerCase()
@@ -419,7 +428,19 @@ function IconClose({ size = 18 }) {
 /* ---------- 页面 ---------- */
 
 export default function StudentAsk() {
-  const lang = useMemo(() => pickLang(), [])
+  const [lang, setLang] = useState(() => pickLang())
+  /* 手动切过语言后，答案语言以开关为准（不再按提问语言自动判定） */
+  const [langLocked, setLangLocked] = useState(() => Boolean(savedLang()))
+  const changeLang = useCallback((next) => {
+    const l = next === 'en' ? 'en' : 'zh'
+    try {
+      localStorage.setItem(LANG_KEY, l)
+    } catch {
+      /* 隐私模式写不进去就只在本页生效 */
+    }
+    setLang(l)
+    setLangLocked(true)
+  }, [])
   const [sid] = useState(() => ensureSid())
   const [noticeId, setNoticeId] = useState(() => latestNoticeId())
   /* 公开接口优先；本地缓存只是兜底，保证第一次进站的学生也能看到「查看通知」 */
@@ -543,7 +564,7 @@ export default function StudentAsk() {
       try {
         const data = await requestJSON('/api/qa/ask', {
           method: 'POST',
-          body: { question, lang },
+          body: { question, lang, force_lang: langLocked },
           timeout: ASK_TIMEOUT_MS
         })
         if (!mountedRef.current) return
@@ -823,9 +844,13 @@ export default function StudentAsk() {
       <main className="lm-ask__page">
         <header className="lm-ask__hero">
           <p className="lm-ask__eyebrow">LastMile × Swufe30</p>
-          <h1 className="lm-ask__title">有问必答</h1>
-          <p className="lm-ask__subtitle">Ask anything about campus life</p>
-        </header>
+          <h1 className="lm-ask__title">{lang === 'en' ? 'Ask anything' : '有问必答'}</h1>
+          <p className="lm-ask__subtitle">{lang === 'en' ? 'Campus life, answered' : '校园生活，有问题就来问'}</p>
+          <div className="lm-ask__langsw" role="group" aria-label={lang === 'en' ? 'Language' : '界面语言'}>
+            <button type="button" className={`lm-ask__langbtn${lang === 'zh' ? ' is-on' : ''}`} aria-pressed={lang === 'zh'} onClick={() => changeLang('zh')}>中文</button>
+            <button type="button" className={`lm-ask__langbtn${lang === 'en' ? ' is-on' : ''}`} aria-pressed={lang === 'en'} onClick={() => changeLang('en')}>EN</button>
+          </div>
+</header>
 
         {/* ---------- 1. 问答台 ---------- */}
         <section className="lm-ask__desk" aria-label="问答台 / Ask desk">
