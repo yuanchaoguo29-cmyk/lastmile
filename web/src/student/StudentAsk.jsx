@@ -474,6 +474,21 @@ export default function StudentAsk() {
   const [progressOk, setProgressOk] = useState(true)
   const [note, setNote] = useState('') // '' | 'sync' | 'save'
   const [open, setOpen] = useState(true)
+  const [tasksVisible, setTasksVisible] = useState(true)
+
+  /* 辅导员可在问答台关闭学生端的「入学待办」 */
+  useEffect(() => {
+    let alive = true
+    fetch('/api/qa/tasks', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d && typeof d.visible === 'boolean') setTasksVisible(d.visible)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const [docs, setDocs] = useState([])
   const [docsState, setDocsState] = useState('loading') // loading | ready | error
@@ -893,8 +908,8 @@ export default function StudentAsk() {
                 onClick={() => ask(lang === 'en' ? ex.en : ex.zh)}
                 aria-label={ex.zh + ' / ' + ex.en}
               >
-                <span className="lm-ask__chip-zh">{ex.zh}</span>
-                <span className="lm-ask__chip-en">{ex.en}</span>
+                <span className="lm-ask__chip-zh">{lang === 'en' ? ex.en : ex.zh}</span>
+                <span className="lm-ask__chip-en">{lang === 'en' ? ex.zh : ex.en}</span>
               </button>
             ))}
           </div>
@@ -914,7 +929,7 @@ export default function StudentAsk() {
                 </span>
                 <p className="lm-ask__empty-title">问点什么吧</p>
                 <p className="lm-ask__empty-en">Ask away — or tap an example above.</p>
-                <p className="lm-ask__empty-hint">答案会标出来源；没收录的会转给老师。</p>
+                
               </div>
             ) : null}
 
@@ -1058,8 +1073,8 @@ export default function StudentAsk() {
             onClick={() => setKbOpen((v) => !v)}
           >
             <span className="lm-ask__kb-titles">
-              <span className="lm-ask__kb-zh">知识库</span>
-              <span className="lm-ask__kb-en">Knowledge base</span>
+              <span className="lm-ask__kb-zh">{lang === 'en' ? 'Knowledge base' : '知识库'}</span>
+              <span className="lm-ask__kb-en">{lang === 'en' ? '知识库' : 'Knowledge base'}</span>
             </span>
             <span className="lm-ask__count">
               {kbState === 'loading' ? '…' : kbEntries.length ? `${kbEntries.length} 条` : '0'}
@@ -1130,8 +1145,8 @@ export default function StudentAsk() {
             onClick={() => setDocsOpen((v) => !v)}
           >
             <span className="lm-ask__tasks-titles">
-              <span className="lm-ask__tasks-zh">资料原文件</span>
-              <span className="lm-ask__tasks-en">Uploaded library files</span>
+              <span className="lm-ask__tasks-zh">{lang === 'en' ? 'Uploaded library files' : '资料原文件'}</span>
+              <span className="lm-ask__tasks-en">{lang === 'en' ? '资料原文件' : 'Uploaded library files'}</span>
             </span>
             <span className="lm-ask__count">
               {docsState === 'loading' ? '…' : docs.length ? `${docs.length} 份` : '0'}
@@ -1199,7 +1214,7 @@ export default function StudentAsk() {
         </section>
 
         {/* ---------- 4. 入学待办 ---------- */}
-        <section className={'lm-ask__tasks' + (open ? ' is-open' : '')}>
+        <section className={'lm-ask__tasks' + (open ? ' is-open' : '') + (tasksVisible ? ' is-top' : ' is-hidden')}>
           <h2 className="lm-ask__sr">入学待办 / Onboarding checklist</h2>
           <button
             type="button"
@@ -1208,8 +1223,8 @@ export default function StudentAsk() {
             onClick={() => setOpen((v) => !v)}
           >
             <span className="lm-ask__tasks-titles">
-              <span className="lm-ask__tasks-zh">入学待办</span>
-              <span className="lm-ask__tasks-en">Onboarding checklist</span>
+              <span className="lm-ask__tasks-zh">{lang === 'en' ? 'Onboarding checklist' : '入学待办'}</span>
+              <span className="lm-ask__tasks-en">{lang === 'en' ? '入学待办' : 'Onboarding checklist'}</span>
             </span>
             <span className="lm-ask__count" aria-label={countKnown ? '已完成 ' + doneCount + ' / ' + total : '进度未知'}>
               {countText}
@@ -1318,13 +1333,7 @@ export default function StudentAsk() {
         </section>
 
         {/* ---------- 5. 底部小链接 ---------- */}
-        {noticeId ? (
-          <p className="lm-ask__foot">
-            <a className="lm-ask__foot-link" href={'#/s/' + encodeURIComponent(noticeId)}>
-              查看通知<span className="lm-ask__foot-en">View notice →</span>
-            </a>
-          </p>
-        ) : null}
+        
       </main>
 
       {/* ---------- 知识库条目抽屉（底部弹窗，最高 85dvh，内部滚动） ---------- */}

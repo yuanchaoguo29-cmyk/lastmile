@@ -1640,3 +1640,21 @@ a.lm-ask__docname:hover {
   outline: 2px solid var(--lm-ask-accent, #3ddc97);
   outline-offset: 2px;
 }
+
+
+/* ---------- 待办置顶与隐藏 ---------- */
+
+.lm-ask__page {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 辅导员开启展示时，入学待办排到问答台上面 */
+.lm-ask__tasks.is-top {
+  order: -1;
+}
+
+/* 辅导员关闭展示时，整块不显示 */
+.lm-ask__tasks.is-hidden {
+  display: none;
+}

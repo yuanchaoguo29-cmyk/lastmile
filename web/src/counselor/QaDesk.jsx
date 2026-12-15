@@ -945,6 +945,34 @@ function TasksSection({ docs }) {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [docId, setDocId] = useState('')
+  const [visible, setVisible] = useState(true)
+  const [visBusy, setVisBusy] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    req('/api/qa/settings')
+      .then((d) => {
+        if (alive && d && typeof d.tasks_visible === 'boolean') setVisible(d.tasks_visible)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function toggleVisible() {
+    const next = !visible
+    setVisBusy(true)
+    try {
+      const d = await req('/api/qa/settings', { method: 'PATCH', body: { tasks_visible: next } })
+      setVisible(d && typeof d.tasks_visible === 'boolean' ? d.tasks_visible : next)
+      setMsg(next ? '学生端已展示入学待办（置顶）' : '学生端已隐藏入学待办')
+    } catch (e) {
+      setMsg('没保存上：' + (e?.message || e))
+    } finally {
+      setVisBusy(false)
+    }
+  }
   const [extracting, setExtracting] = useState(false)
 
   useEffect(() => {
@@ -1056,6 +1084,15 @@ function TasksSection({ docs }) {
           <span className="lm-qa-hint">
             {editing ? '编辑中 · 未保存' : saved.length ? `${saved.length} 条` : '空'}
           </span>
+          <label className="lm-qa-vis" title="关闭后学生端看不到入学待办">
+            <input
+              type="checkbox"
+              checked={visible}
+              disabled={visBusy}
+              onChange={toggleVisible}
+            />
+            <span>学生端展示</span>
+          </label>
           {editing ? null : (
             <Btn size="sm" onClick={() => startEdit(saved)}>
               编辑

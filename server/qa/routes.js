@@ -14,6 +14,12 @@ import * as pipeline from './pipeline.js'
 import * as library from './library.js'
 import { seedQa } from './seed.js'
 import { saveUpload, sendStoredFile, resolveUploadPath, UploadError } from '../uploads.js'
+import { getSetting, setSetting } from '../settings.js'
+
+/** 学生端是否展示「入学待办」：默认展示，辅导员可在问答台关闭 */
+function tasksVisible() {
+  return getSetting('qa_tasks_visible') !== '0'
+}
 
 /** 转义，避免文件名/正文里的尖括号破坏预览页 */
 const esc = (s) =>
@@ -139,7 +145,27 @@ export function createQaRouter({ requireCounselor } = {}) {
     '/tasks',
     wrap((req, res) => {
       const tasks = repo.listTasks({ activeOnly: true }).map(taskView)
-      res.json({ tasks })
+      res.json({ tasks, visible: tasksVisible() })
+    })
+  )
+
+  /** 辅导员：学生端展示开关（目前只有入学待办） */
+  r.get(
+    '/settings',
+    requireCounselor,
+    wrap((req, res) => {
+      res.json({ tasks_visible: tasksVisible() })
+    })
+  )
+
+  r.patch(
+    '/settings',
+    requireCounselor,
+    wrap((req, res) => {
+      if (req.body && 'tasks_visible' in req.body) {
+        setSetting('qa_tasks_visible', req.body.tasks_visible ? '1' : '0')
+      }
+      res.json({ ok: true, tasks_visible: tasksVisible() })
     })
   )
 
