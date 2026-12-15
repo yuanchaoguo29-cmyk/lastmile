@@ -1256,8 +1256,12 @@ export default function StudentAsk() {
                     const isPending = pending.has(t.id)
                     const zh = t.title_zh || t.title_en
                     const en = t.title_zh ? t.title_en : ''
+                    const mainTitle = pickZhEn(t.title_zh, t.title_en, lang)
+                    const altTitle = lang === 'en' ? zh : en
                     const dueZh = fmtDue(t.due_at, 'zh')
                     const dueEn = fmtDue(t.due_at, 'en')
+                    const mainDue = lang === 'en' ? dueEn || dueZh : dueZh || dueEn
+                    const altDue = lang === 'en' ? '' : dueEn
                     return (
                       <li
                         className={
@@ -1271,7 +1275,10 @@ export default function StudentAsk() {
                           type="button"
                           role="checkbox"
                           aria-checked={isDone}
-                          aria-label={(isDone ? '取消：' : '勾选：') + (t.title_zh || t.title_en)}
+                          aria-label={
+                            (lang === 'en' ? (isDone ? 'Uncheck: ' : 'Check: ') : isDone ? '取消：' : '勾选：') +
+                            mainTitle
+                          }
                           className="lm-ask__tick"
                           onClick={() => toggleTask(t.id)}
                           disabled={isPending}
@@ -1281,12 +1288,15 @@ export default function StudentAsk() {
                           </span>
                         </button>
                         <div className="lm-ask__task-body">
-                          <p className="lm-ask__task-title">{zh}</p>
-                          {en ? <p className="lm-ask__task-title-en">{en}</p> : null}
-                          {dueZh || dueEn ? (
+                          <p className="lm-ask__task-title">{mainTitle}</p>
+                          {altTitle && altTitle !== mainTitle ? (
+                            <p className="lm-ask__task-title-en">{altTitle}</p>
+                          ) : null}
+                          {mainDue ? (
                             <p className="lm-ask__due">
-                              截止 {dueZh}
-                              {dueEn ? <span className="lm-ask__due-en"> · Due {dueEn}</span> : null}
+                              {lang === 'en' ? 'Due ' : '截止 '}
+                              {mainDue}
+                              {altDue ? <span className="lm-ask__due-en"> · {altDue}</span> : null}
                             </p>
                           ) : null}
                         </div>
