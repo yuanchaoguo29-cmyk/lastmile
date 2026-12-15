@@ -1650,11 +1650,41 @@ a.lm-ask__docname:hover {
 }
 
 /* 辅导员开启展示时，入学待办排到问答台上面 */
-.lm-ask__tasks.is-top {
-  order: -1;
-}
+
 
 /* 辅导员关闭展示时，整块不显示 */
 .lm-ask__tasks.is-hidden {
   display: none;
+}
+
+
+/* ---------- 待办醒目态（辅导员开启展示时） ---------- */
+
+.lm-ask__tasks.is-lead {
+  border-color: rgba(245, 181, 71, 0.55);
+  border-left: 3px solid var(--lm-ask-warn);
+  background:
+    linear-gradient(180deg, rgba(245, 181, 71, 0.12), rgba(245, 181, 71, 0.05)),
+    var(--lm-ask-bg-2);
+  box-shadow: 0 0 0 1px rgba(245, 181, 71, 0.1), 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+.lm-ask__tasks.is-lead .lm-ask__tasks-head {
+  min-height: 62px;
+}
+
+.lm-ask__tasks.is-lead .lm-ask__tasks-zh {
+  color: var(--lm-ask-warn);
+}
+
+.lm-ask__tasks.is-lead .lm-ask__count {
+  color: var(--lm-ask-warn);
+}
+
+.lm-ask__tasks.is-lead .lm-ask__bar {
+  background: rgba(245, 181, 71, 0.18);
+}
+
+.lm-ask__tasks.is-lead .lm-ask__bar-fill {
+  background: var(--lm-ask-warn);
 }

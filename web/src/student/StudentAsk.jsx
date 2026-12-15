@@ -1214,7 +1214,7 @@ export default function StudentAsk() {
         </section>
 
         {/* ---------- 4. 入学待办 ---------- */}
-        <section className={'lm-ask__tasks' + (open ? ' is-open' : '') + (tasksVisible ? ' is-top' : ' is-hidden')}>
+        <section className={'lm-ask__tasks' + (open ? ' is-open' : '') + (tasksVisible ? ' is-lead' : ' is-hidden')}>
           <h2 className="lm-ask__sr">入学待办 / Onboarding checklist</h2>
           <button
             type="button"
